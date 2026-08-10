@@ -1,0 +1,172 @@
+"use client";
+
+import { useState } from "react";
+import { 
+  CheckCircle2, 
+  XCircle, 
+  Clock, 
+  Save, 
+  Calendar
+} from "lucide-react";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+
+const initialAttendance = [
+  { id: 1, name: "Aarav Sharma", rollNo: "EL-4082", status: "Present" },
+  { id: 2, name: "Ananya Roy", rollNo: "EL-4083", status: "Present" },
+  { id: 3, name: "Rohan Verma", rollNo: "EL-4080", status: "Absent" },
+  { id: 4, name: "Priya Nair", rollNo: "EL-4078", status: "Present" },
+  { id: 5, name: "Kshitij Gupta", rollNo: "EL-5520", status: "Late" },
+  { id: 6, name: "Isha Malhotra", rollNo: "EL-3990", status: "Absent" },
+];
+
+export default function AttendancePage() {
+  const [date, setDate] = useState("2026-08-10");
+  const [batch, setBatch] = useState("JEE Mastermind 2026");
+  const [students, setStudents] = useState(initialAttendance);
+  const [saved, setSaved] = useState(false);
+
+  const toggleStatus = (id, newStatus) => {
+    setStudents((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, status: newStatus } : s))
+    );
+  };
+
+  const presentCount = students.filter((s) => s.status === "Present").length;
+  const absentCount = students.filter((s) => s.status === "Absent").length;
+  const lateCount = students.filter((s) => s.status === "Late").length;
+  const total = students.length;
+
+  const handleSave = () => {
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-[#0F172A]">Daily Attendance Marker</h1>
+          <p className="text-xs text-[#64748B] mt-0.5">
+            Mark daily lecture attendance and automatically dispatch parent SMS notifications
+          </p>
+        </div>
+
+        <Button variant="success" onClick={handleSave} className="gap-2">
+          {saved ? <CheckCircle2 size={16} /> : <Save size={16} />}
+          <span>{saved ? "Attendance Saved!" : "Save & Notify Parents"}</span>
+        </Button>
+      </div>
+
+      {/* Date & Batch Selector Bar */}
+      <Card>
+        <CardContent className="p-4 grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+          <div>
+            <label className="text-xs font-bold text-[#64748B] block mb-1">Lecture Date</label>
+            <div className="relative">
+              <Calendar size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#2563EB]" />
+              <Input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="pl-9 font-bold bg-[#F8FAFC]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-[#64748B] block mb-1">Target Batch</label>
+            <select
+              value={batch}
+              onChange={(e) => setBatch(e.target.value)}
+              className="w-full h-10 px-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs font-bold text-[#2563EB] focus:outline-none"
+            >
+              <option>JEE Mastermind 2026 (07:30 AM)</option>
+              <option>NEET Super 30 (11:00 AM)</option>
+              <option>Class 10 Foundation (04:00 PM)</option>
+              <option>Class 12 Boards Rankers (05:30 PM)</option>
+            </select>
+          </div>
+
+          {/* Live Attendance Stats */}
+          <div className="bg-[#F8FAFC] p-2 rounded-xl border border-[#E2E8F0] flex items-center justify-around text-center">
+            <div>
+              <span className="text-[10px] text-[#64748B] font-bold block">PRESENT</span>
+              <span className="text-sm font-extrabold text-[#10B981]">{presentCount}</span>
+            </div>
+            <div className="h-6 w-[1px] bg-[#E2E8F0]" />
+            <div>
+              <span className="text-[10px] text-[#64748B] font-bold block">ABSENT</span>
+              <span className="text-sm font-extrabold text-[#EF4444]">{absentCount}</span>
+            </div>
+            <div className="h-6 w-[1px] bg-[#E2E8F0]" />
+            <div>
+              <span className="text-[10px] text-[#64748B] font-bold block">LATE</span>
+              <span className="text-sm font-extrabold text-[#F59E0B]">{lateCount}</span>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Interactive Attendance List */}
+      <Card className="overflow-hidden">
+        <CardHeader className="bg-[#F8FAFC] flex flex-row items-center justify-between">
+          <CardTitle>Batch Roll Call ({batch})</CardTitle>
+          <Badge variant="default">
+            {Math.round((presentCount / total) * 100)}% Attendance Rate
+          </Badge>
+        </CardHeader>
+
+        <CardContent className="divide-y divide-[#E2E8F0] p-0">
+          {students.map((s) => (
+            <div key={s.id} className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors">
+              <div className="flex items-center gap-3">
+                <Badge variant="default">{s.rollNo}</Badge>
+                <div>
+                  <h4 className="font-bold text-sm text-[#0F172A]">{s.name}</h4>
+                  <p className="text-xs text-[#64748B]">Batch Enrolled Student</p>
+                </div>
+              </div>
+
+              {/* Status Selector Buttons */}
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <Button
+                  variant={s.status === "Present" ? "success" : "ghost"}
+                  size="sm"
+                  onClick={() => toggleStatus(s.id, "Present")}
+                  className="flex-1 sm:flex-initial gap-1.5"
+                >
+                  <CheckCircle2 size={14} />
+                  <span>Present</span>
+                </Button>
+
+                <Button
+                  variant={s.status === "Absent" ? "destructive" : "ghost"}
+                  size="sm"
+                  onClick={() => toggleStatus(s.id, "Absent")}
+                  className="flex-1 sm:flex-initial gap-1.5"
+                >
+                  <XCircle size={14} />
+                  <span>Absent</span>
+                </Button>
+
+                <Button
+                  variant={s.status === "Late" ? "warning" : "ghost"}
+                  size="sm"
+                  onClick={() => toggleStatus(s.id, "Late")}
+                  className="flex-1 sm:flex-initial gap-1.5 bg-amber-500 text-white hover:bg-amber-600"
+                >
+                  <Clock size={14} />
+                  <span>Late</span>
+                </Button>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
