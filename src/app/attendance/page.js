@@ -6,20 +6,23 @@ import {
   XCircle, 
   Clock, 
   Save, 
-  Calendar
+  Calendar,
+  Send,
+  GraduationCap
 } from "lucide-react";
+import StudentIdCardModal from "@/components/modals/StudentIdCardModal";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 
 const initialAttendance = [
-  { id: 1, name: "Aarav Sharma", rollNo: "EL-4082", status: "Present" },
-  { id: 2, name: "Ananya Roy", rollNo: "EL-4083", status: "Present" },
-  { id: 3, name: "Rohan Verma", rollNo: "EL-4080", status: "Absent" },
-  { id: 4, name: "Priya Nair", rollNo: "EL-4078", status: "Present" },
-  { id: 5, name: "Kshitij Gupta", rollNo: "EL-5520", status: "Late" },
-  { id: 6, name: "Isha Malhotra", rollNo: "EL-3990", status: "Absent" },
+  { id: 1, name: "Aarav Sharma", rollNo: "EL-4082", status: "Present", phone: "+91 98765 43210", parentName: "Ramesh Sharma" },
+  { id: 2, name: "Ananya Roy", rollNo: "EL-4083", status: "Present", phone: "+91 98765 12345", parentName: "Sunil Roy" },
+  { id: 3, name: "Rohan Verma", rollNo: "EL-4080", status: "Absent", phone: "+91 98765 99887", parentName: "Vijay Verma" },
+  { id: 4, name: "Priya Nair", rollNo: "EL-4078", status: "Present", phone: "+91 98765 55443", parentName: "Deepak Nair" },
+  { id: 5, name: "Kshitij Gupta", rollNo: "EL-5520", status: "Late", phone: "+91 98765 66778", parentName: "Alok Gupta" },
+  { id: 6, name: "Isha Malhotra", rollNo: "EL-3990", status: "Absent", phone: "+91 98765 77889", parentName: "Vikram Malhotra" },
 ];
 
 export default function AttendancePage() {
@@ -27,11 +30,19 @@ export default function AttendancePage() {
   const [batch, setBatch] = useState("JEE Mastermind 2026");
   const [students, setStudents] = useState(initialAttendance);
   const [saved, setSaved] = useState(false);
+  const [selectedStudentForBadge, setSelectedStudentForBadge] = useState(null);
 
   const toggleStatus = (id, newStatus) => {
     setStudents((prev) =>
       prev.map((s) => (s.id === id ? { ...s, status: newStatus } : s))
     );
+  };
+
+  const handleSendWhatsAppAbsentAlert = (student) => {
+    const text = encodeURIComponent(
+      `Dear Parent of ${student.name},\n\nThis is an automated attendance notification from EduLeap Coaching Academy. ${student.name} (${student.rollNo}) was ABSENT for today's ${batch} session on ${date}.\n\nPlease ensure regular lecture attendance for optimal result building.`
+    );
+    window.open(`https://wa.me/?text=${text}`, "_blank");
   };
 
   const presentCount = students.filter((s) => s.status === "Present").length;
@@ -51,7 +62,7 @@ export default function AttendancePage() {
         <div>
           <h1 className="text-2xl font-extrabold text-[#0F172A]">Daily Attendance Marker</h1>
           <p className="text-xs text-[#64748B] mt-0.5">
-            Mark daily lecture attendance and automatically dispatch parent SMS notifications
+            Mark daily lecture attendance and automatically dispatch parent SMS & WhatsApp notifications
           </p>
         </div>
 
@@ -126,13 +137,21 @@ export default function AttendancePage() {
               <div className="flex items-center gap-3">
                 <Badge variant="default">{s.rollNo}</Badge>
                 <div>
-                  <h4 className="font-bold text-sm text-[#0F172A]">{s.name}</h4>
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-bold text-sm text-[#0F172A]">{s.name}</h4>
+                    <button
+                      onClick={() => setSelectedStudentForBadge(s)}
+                      className="text-[10px] text-[#2563EB] font-bold hover:underline flex items-center gap-0.5"
+                    >
+                      <GraduationCap size={12} /> Badge
+                    </button>
+                  </div>
                   <p className="text-xs text-[#64748B]">Batch Enrolled Student</p>
                 </div>
               </div>
 
               {/* Status Selector Buttons */}
-              <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
                 <Button
                   variant={s.status === "Present" ? "success" : "ghost"}
                   size="sm"
@@ -153,6 +172,19 @@ export default function AttendancePage() {
                   <span>Absent</span>
                 </Button>
 
+                {s.status === "Absent" && (
+                  <Button
+                    variant="success"
+                    size="sm"
+                    onClick={() => handleSendWhatsAppAbsentAlert(s)}
+                    className="bg-[#25D366] hover:bg-[#128C7E] text-white text-xs gap-1"
+                    title="Send WhatsApp Absent Warning to Parent"
+                  >
+                    <Send size={12} />
+                    <span>WhatsApp Alert</span>
+                  </Button>
+                )}
+
                 <Button
                   variant={s.status === "Late" ? "warning" : "ghost"}
                   size="sm"
@@ -167,6 +199,12 @@ export default function AttendancePage() {
           ))}
         </CardContent>
       </Card>
+
+      <StudentIdCardModal
+        isOpen={!!selectedStudentForBadge}
+        onClose={() => setSelectedStudentForBadge(null)}
+        student={selectedStudentForBadge}
+      />
     </div>
   );
 }

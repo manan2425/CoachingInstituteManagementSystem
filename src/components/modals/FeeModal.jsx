@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CreditCard, CheckCircle2, Receipt, Search, Download, Printer } from "lucide-react";
+import { CreditCard, CheckCircle2, Receipt, Search, Download, Printer, QrCode, Send } from "lucide-react";
 import { 
   Dialog, 
   DialogContent, 
@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
   const [studentRoll, setStudentRoll] = useState("EL-4082");
   const [amount, setAmount] = useState("15000");
-  const [paymentMode, setPaymentMode] = useState("UPI / GPay");
+  const [paymentMode, setPaymentMode] = useState("UPI / GPay / PhonePe");
   const [remarks, setRemarks] = useState("Quarterly installment for NEET Batch A");
   const [isSuccess, setIsSuccess] = useState(false);
 
@@ -38,6 +38,17 @@ export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
     setIsSuccess(false);
     onClose();
   };
+
+  const handleShareWhatsApp = () => {
+    const text = encodeURIComponent(
+      `Dear Parent,\n\nOfficial Fee Payment Receipt from EduLeap Coaching Academy:\nStudent Roll No: ${studentRoll}\nAmount Paid: ₹${amount}\nPayment Mode: ${paymentMode}\nDate: ${new Date().toLocaleDateString()}\n\nThank you for choosing EduLeap Academy.`
+    );
+    window.open(`https://wa.me/?text=${text}`, "_blank");
+  };
+
+  const upiQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(
+    `upi://pay?pa=eduleap@okaxis&pn=EduLeapAcademy&am=${amount}&cu=INR`
+  )}`;
 
   return (
     <Dialog open={isOpen} onOpenChange={handleReset}>
@@ -95,6 +106,23 @@ export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
                   </select>
                 </div>
               </div>
+
+              {/* Front-Desk Scan-to-Pay UPI QR Code */}
+              {paymentMode.includes("UPI") && (
+                <div className="p-3 bg-white rounded-xl border border-[#E2E8F0] flex items-center gap-4">
+                  <img
+                    src={upiQrUrl}
+                    alt="UPI Scan QR"
+                    className="w-24 h-24 rounded-lg border border-[#E2E8F0]"
+                  />
+                  <div className="space-y-1">
+                    <Badge variant="success">Front Desk Scan-To-Pay</Badge>
+                    <h5 className="font-bold text-xs text-[#0F172A]">Instant GPay / PhonePe UPI QR</h5>
+                    <p className="text-[11px] text-[#64748B]">Scan with any UPI App to collect ₹{amount}</p>
+                    <span className="text-[10px] font-mono text-[#2563EB] font-bold block">UPI ID: eduleap@okaxis</span>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-semibold text-[#0F172A] block mb-1">Transaction Note / Period</label>
@@ -157,14 +185,14 @@ export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
             </div>
 
             <DialogFooter className="justify-between sm:justify-between flex-row">
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="gap-1.5">
+              <div className="flex gap-2 flex-wrap">
+                <Button variant="success" size="sm" onClick={handleShareWhatsApp} className="gap-1.5 bg-[#25D366] hover:bg-[#128C7E] text-white">
+                  <Send size={14} />
+                  <span>WhatsApp Receipt</span>
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => window.print()} className="gap-1.5">
                   <Printer size={14} />
                   <span>Print</span>
-                </Button>
-                <Button variant="outline" size="sm" className="gap-1.5">
-                  <Download size={14} />
-                  <span>Download</span>
                 </Button>
               </div>
               <Button variant="default" size="sm" onClick={handleReset}>

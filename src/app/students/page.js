@@ -12,6 +12,7 @@ import {
   Download
 } from "lucide-react";
 import AdmissionModal from "@/components/modals/AdmissionModal";
+import StudentProfileModal from "@/components/modals/StudentProfileModal";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ export default function StudentsPage() {
   const [search, setSearch] = useState("");
   const [selectedBatch, setSelectedBatch] = useState("All");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState(null);
 
   const handleAddStudent = (newStudent) => {
     setStudents((prev) => [
@@ -121,7 +123,11 @@ export default function StudentsPage() {
           </TableHeader>
           <TableBody>
             {filteredStudents.map((s) => (
-              <TableRow key={s.id}>
+              <TableRow
+                key={s.id}
+                onClick={() => setSelectedStudent(s)}
+                className="cursor-pointer hover:bg-[#F8FAFC] transition-colors"
+              >
                 <TableCell>
                   <Badge variant="default">{s.rollNo}</Badge>
                 </TableCell>
@@ -169,9 +175,14 @@ export default function StudentsPage() {
                   </Badge>
                 </TableCell>
 
-                <TableCell className="text-center">
-                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                    <MoreVertical size={16} />
+                <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedStudent(s)}
+                    className="text-xs font-bold text-[#2563EB]"
+                  >
+                    View Profile
                   </Button>
                 </TableCell>
               </TableRow>
@@ -184,6 +195,12 @@ export default function StudentsPage() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onAddStudent={handleAddStudent}
+      />
+
+      <StudentProfileModal
+        isOpen={!!selectedStudent}
+        onClose={() => setSelectedStudent(null)}
+        student={selectedStudent}
       />
     </div>
   );

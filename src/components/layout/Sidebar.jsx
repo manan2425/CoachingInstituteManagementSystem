@@ -12,7 +12,16 @@ import {
   Sparkles, 
   ChevronLeft, 
   ChevronRight,
-  Zap
+  Zap,
+  Trophy,
+  UserCheck,
+  FileText,
+  Megaphone,
+  Receipt,
+  Calendar,
+  FileCheck,
+  Layers,
+  Settings
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,10 +33,19 @@ export default function Sidebar({ collapsed, setCollapsed }) {
   const navItems = [
     { name: "Dashboard", href: "/", icon: LayoutDashboard },
     { name: "Students", href: "/students", icon: Users, badge: "1,240" },
+    { name: "Exams & Ranks", href: "/exams", icon: Trophy, badge: "Tests" },
+    { name: "Inquiries & Leads", href: "/enquiries", icon: UserCheck, badge: "Leads" },
     { name: "Batches & Courses", href: "/batches", icon: BookOpen, badge: "18 Active" },
+    { name: "Course Modules", href: "/courses", icon: Layers },
+    { name: "Timetable Grid", href: "/timetable", icon: Calendar },
+    { name: "Assignments Desk", href: "/assignments", icon: FileCheck, badge: "Grade" },
     { name: "Attendance", href: "/attendance", icon: CalendarCheck },
+    { name: "Syllabus & Material", href: "/syllabus", icon: FileText },
     { name: "Fees & Payments", href: "/fees", icon: CreditCard, alert: true },
+    { name: "Notice Board", href: "/announcements", icon: Megaphone },
+    { name: "Expenses & Ledger", href: "/expenses", icon: Receipt },
     { name: "Faculty & Staff", href: "/faculty", icon: GraduationCap },
+    { name: "Academy Settings", href: "/settings", icon: Settings },
     { name: "AI Assistant", href: "/ai-assistant", icon: Sparkles, isAi: true, badge: "PRO" },
   ];
 
@@ -65,7 +83,7 @@ export default function Sidebar({ collapsed, setCollapsed }) {
         </div>
 
         {/* Navigation Items */}
-        <nav className="p-3 space-y-1 mt-2">
+        <nav className="p-3 space-y-1 mt-1 overflow-y-auto max-h-[calc(100vh-210px)] scrollbar-thin">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.href;
