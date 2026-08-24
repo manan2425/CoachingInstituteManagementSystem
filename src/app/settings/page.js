@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   Building2, 
   Save, 
@@ -10,7 +10,8 @@ import {
   Mail, 
   MapPin, 
   Sparkles, 
-  CreditCard 
+  CreditCard,
+  Loader2 
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,11 +31,60 @@ export default function SettingsPage() {
   const [whatsappSenderName, setWhatsappSenderName] = useState("EduLeap Official Desk");
 
   const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  const handleSaveSettings = (e) => {
+  useEffect(() => {
+    async function loadSettings() {
+      try {
+        const res = await fetch("/api/settings");
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.data) {
+            const d = json.data;
+            if (d.instituteName) setInstituteName(d.instituteName);
+            if (d.tagline) setTagline(d.tagline);
+            if (d.directorName) setDirectorName(d.directorName);
+            if (d.phone) setPhone(d.phone);
+            if (d.email) setEmail(d.email);
+            if (d.address) setAddress(d.address);
+            if (d.upiId) setUpiId(d.upiId);
+            if (d.lateFeeFine) setLateFeeFine(String(d.lateFeeFine));
+            if (d.whatsappSenderName) setWhatsappSenderName(d.whatsappSenderName);
+          }
+        }
+      } catch (err) {
+        console.error("Load settings error:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadSettings();
+  }, []);
+
+  const handleSaveSettings = async (e) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    try {
+      setSaved(true);
+      await fetch("/api/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          instituteName,
+          tagline,
+          directorName,
+          phone,
+          email,
+          address,
+          upiId,
+          lateFeeFine: Number(lateFeeFine),
+          whatsappSenderName,
+        }),
+      });
+      setTimeout(() => setSaved(false), 2500);
+    } catch (err) {
+      console.error("Save settings error:", err);
+      setSaved(false);
+    }
   };
 
   return (

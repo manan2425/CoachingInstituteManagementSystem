@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   FileCheck, 
   Plus, 
@@ -12,45 +12,83 @@ import {
   FileText, 
   GraduationCap, 
   Sparkles, 
-  Upload 
+  Upload,
+  ExternalLink,
+  Loader2 
 } from "lucide-react";
 import AssignmentModal from "@/components/modals/AssignmentModal";
+import SubmissionsModal from "@/components/modals/SubmissionsModal";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-
-const initialAssignments = [
-  { id: 1, title: "SQL Join Queries Sheet 02", subject: "DBMS & Database Systems", batch: "BscIT Batch 2024", instructor: "Prof. S. R. Patil", dueDate: "12 Aug 2026", maxMarks: 50, submissionsCount: 36, totalStudents: 50, status: "Active" },
-  { id: 2, title: "Rotational Motion Advanced Worksheet #3", subject: "Physics (IIT-JEE)", batch: "JEE Mastermind 2026", instructor: "Prof. H.C. Verma", dueDate: "15 Aug 2026", maxMarks: 100, submissionsCount: 40, totalStudents: 44, status: "Active" },
-  { id: 3, title: "Organic Chemistry Nomenclature Practice", subject: "Chemistry (NEET)", batch: "NEET Super 30", instructor: "Dr. Rastogi", dueDate: "10 Aug 2026", maxMarks: 50, submissionsCount: 29, totalStudents: 30, status: "Completed" },
-  { id: 4, title: "Class 10 Trigonometry Practice Sheet", subject: "Mathematics", batch: "Class 10 Foundation", instructor: "Er. Amit Kumar", dueDate: "05 Aug 2026", maxMarks: 30, submissionsCount: 38, totalStudents: 38, status: "Completed" },
-];
-
-const initialSubmissions = [
-  { id: 101, studentName: "Aarav Sharma", rollNo: "EL-4082", assignmentTitle: "SQL Join Queries Sheet 02", filename: "SQL_Assignment_Aarav.pdf", submissionDate: "10 Aug 2026", status: "Submitted", grade: "-", feedback: "-" },
-  { id: 102, studentName: "Ananya Roy", rollNo: "EL-4083", assignmentTitle: "Organic Chemistry Nomenclature", filename: "Chem_Nomenclature_Ananya.pdf", submissionDate: "09 Aug 2026", status: "Graded", grade: "48 / 50 (A+)", feedback: "Excellent work on IUPAC naming rules!" },
-  { id: 103, studentName: "Rohan Verma", rollNo: "EL-4080", assignmentTitle: "SQL Join Queries Sheet 02", filename: "DBMS_Rohan_v2.docx", submissionDate: "11 Aug 2026", status: "Submitted", grade: "-", feedback: "-" },
-  { id: 104, studentName: "Kshitij Gupta", rollNo: "EL-5520", assignmentTitle: "Rotational Motion Worksheet #3", filename: "Physics_Worksheet_Kshitij.pdf", submissionDate: "10 Aug 2026", status: "Graded", grade: "92 / 100", feedback: "Great step-by-step torque equations." },
-];
 
 export default function AssignmentsPage() {
-  const [assignments, setAssignments] = useState(initialAssignments);
-  const [submissions, setSubmissions] = useState(initialSubmissions);
+  const [assignments, setAssignments] = useState([]);
+  const [submissions, setSubmissions] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedAssignmentForSubmissions, setSelectedAssignmentForSubmissions] = useState(null);
   const [search, setSearch] = useState("");
-  const [selectedTab, setSelectedTab] = useState("all");
+  const [loading, setLoading] = useState(true);
 
-  const handleAddAssignment = (newAss) => {
+  const fetchAssignments = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await fetch("/api/assignments");
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          if (json.data.assignments) setAssignments(json.data.assignments);
+          if (json.data.submissions) setSubmissions(json.data.submissions);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load assignments:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAssignments();
+  }, [fetchAssignments]);
+
+  const handleAddAssignment = async (newAss) => {
     setAssignments((prev) => [newAss, ...prev]);
+    try {
+      await fetch("/api/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newAss),
+      });
+      fetchAssignments();
+    } catch (err) {
+      console.error("Add assignment error:", err);
+    }
   };
 
-  const handleGradeSubmission = (subId) => {
+  const handleGradeSubmission = async (subId, customGrade, customFeedback) => {
+    const targetGrade = customGrade || "48 / 50 (A+)";
+    const targetFeedback = customFeedback || "Excellent solution and clean methodology!";
+    
     setSubmissions((prev) =>
-      prev.map((s) => (s.id === subId ? { ...s, status: "Graded", grade: "46 / 50", feedback: "Well structured solution!" } : s))
+      prev.map((s) => (s.id === subId ? { ...s, status: "Graded", grade: targetGrade, feedback: targetFeedback } : s))
     );
+
+    try {
+      await fetch("/api/assignments/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          submissionId: subId,
+          grade: targetGrade,
+          feedback: targetFeedback,
+        }),
+      });
+    } catch (err) {
+      console.error("Grade submission error:", err);
+    }
   };
 
   const filteredAssignments = assignments.filter((a) => {
@@ -83,7 +121,7 @@ export default function AssignmentsPage() {
         <Card className="border-l-4 border-l-[#2563EB]">
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Active Homework Sheets</span>
-            <h3 className="text-2xl font-extrabold text-[#0F172A] mt-2">2 Worksheets</h3>
+            <h3 className="text-2xl font-extrabold text-[#0F172A] mt-2">{assignments.filter(a => a.status === 'Active').length} Worksheets</h3>
             <p className="text-xs text-[#64748B] mt-1 font-medium">Currently open for student submissions</p>
           </CardContent>
         </Card>
@@ -91,7 +129,7 @@ export default function AssignmentsPage() {
         <Card className="border-l-4 border-l-[#F59E0B]">
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Pending Submissions to Grade</span>
-            <h3 className="text-2xl font-extrabold text-[#F59E0B] mt-2">14 Files</h3>
+            <h3 className="text-2xl font-extrabold text-[#F59E0B] mt-2">{submissions.filter(s => s.status !== 'Graded').length} Files</h3>
             <p className="text-xs text-[#64748B] mt-1 font-medium">Requires faculty review & marks entry</p>
           </CardContent>
         </Card>
@@ -115,42 +153,54 @@ export default function AssignmentsPage() {
           <Badge variant="default">{assignments.length} Total Assignments</Badge>
         </CardHeader>
 
-        <CardContent className="divide-y divide-[#E2E8F0] p-0">
-          {filteredAssignments.map((a) => (
-            <div key={a.id} className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:bg-[#F8FAFC] transition-colors">
-              <div className="flex items-start gap-3">
-                <div className="p-2.5 rounded-xl bg-[#2563EB]/10 text-[#2563EB] mt-0.5">
-                  <FileCheck size={20} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="default">{a.batch}</Badge>
-                    <Badge variant={a.status === "Active" ? "ai" : "success"}>{a.status}</Badge>
+        {loading && assignments.length === 0 ? (
+          <div className="p-12 flex flex-col items-center justify-center space-y-3">
+            <Loader2 size={32} className="animate-spin text-[#2563EB]" />
+            <p className="text-xs text-[#64748B] font-semibold">Loading assignments...</p>
+          </div>
+        ) : (
+          <CardContent className="divide-y divide-[#E2E8F0] p-0">
+            {filteredAssignments.map((a) => (
+              <div key={a.id} className="p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 hover:bg-[#F8FAFC] transition-colors">
+                <div className="flex items-start gap-3">
+                  <div className="p-2.5 rounded-xl bg-[#2563EB]/10 text-[#2563EB] mt-0.5">
+                    <FileCheck size={20} />
                   </div>
-                  <h4 className="font-extrabold text-sm text-[#0F172A] mt-1">{a.title}</h4>
-                  <p className="text-xs text-[#64748B] mt-0.5">
-                    Subject: <strong>{a.subject}</strong> • Instructor: {a.instructor}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
-                <div className="text-right">
-                  <span className="text-xs font-bold text-[#2563EB] block flex items-center gap-1">
-                    <Calendar size={12} /> Due: {a.dueDate}
-                  </span>
-                  <span className="text-[11px] text-[#64748B]">
-                    {a.submissionsCount} of {a.totalStudents} Submitted
-                  </span>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="default">{a.batch}</Badge>
+                      <Badge variant={a.status === "Active" ? "ai" : "success"}>{a.status}</Badge>
+                    </div>
+                    <h4 className="font-extrabold text-sm text-[#0F172A] mt-1">{a.title}</h4>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Subject: <strong>{a.subject}</strong> • Instructor: {a.instructor}
+                    </p>
+                  </div>
                 </div>
 
-                <Button variant="outline" size="sm" className="gap-1 text-xs">
-                  <span>View Submissions</span>
-                </Button>
+                <div className="flex items-center gap-6 w-full md:w-auto justify-between md:justify-end">
+                  <div className="text-right">
+                    <span className="text-xs font-bold text-[#2563EB] block flex items-center gap-1">
+                      <Calendar size={12} /> Due: {a.dueDate}
+                    </span>
+                    <span className="text-[11px] text-[#64748B]">
+                      {a.submissionsCount} of {a.totalStudents} Submitted
+                    </span>
+                  </div>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedAssignmentForSubmissions(a)}
+                    className="gap-1 text-xs"
+                  >
+                    <span>View Submissions</span>
+                  </Button>
+                </div>
               </div>
-            </div>
-          ))}
-        </CardContent>
+            ))}
+          </CardContent>
+        )}
       </Card>
 
       {/* Student Submissions & Grading Table */}
@@ -164,7 +214,7 @@ export default function AssignmentsPage() {
               <TableHead>Roll No</TableHead>
               <TableHead>Student Name</TableHead>
               <TableHead>Assignment Title</TableHead>
-              <TableHead>Uploaded File</TableHead>
+              <TableHead>Uploaded File (PDF)</TableHead>
               <TableHead>Submission Date</TableHead>
               <TableHead>Status & Grade</TableHead>
               <TableHead className="text-center">Action</TableHead>
@@ -182,9 +232,17 @@ export default function AssignmentsPage() {
                 <TableCell className="text-xs font-semibold text-[#0F172A]">{sub.assignmentTitle}</TableCell>
 
                 <TableCell>
-                  <span className="text-xs text-[#2563EB] font-bold underline flex items-center gap-1 cursor-pointer">
-                    <FileText size={12} /> {sub.filename}
-                  </span>
+                  <a
+                    href={`/api/assignments/file?filename=${encodeURIComponent(sub.filename)}&title=${encodeURIComponent(sub.assignmentTitle)}&student=${encodeURIComponent(sub.studentName)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-[#2563EB] font-bold underline flex items-center gap-1 hover:text-[#1D4ED8] transition-colors"
+                    title="Open submitted PDF file in new browser tab"
+                  >
+                    <FileText size={12} />
+                    <span>{sub.filename}</span>
+                    <ExternalLink size={10} className="ml-0.5" />
+                  </a>
                 </TableCell>
 
                 <TableCell className="text-xs text-[#64748B]">{sub.submissionDate}</TableCell>
@@ -228,6 +286,15 @@ export default function AssignmentsPage() {
         onClose={() => setIsModalOpen(false)}
         onAddAssignment={handleAddAssignment}
       />
+
+      <SubmissionsModal
+        isOpen={!!selectedAssignmentForSubmissions}
+        onClose={() => setSelectedAssignmentForSubmissions(null)}
+        assignment={selectedAssignmentForSubmissions}
+        submissions={submissions}
+        onGrade={handleGradeSubmission}
+      />
     </div>
   );
 }
+

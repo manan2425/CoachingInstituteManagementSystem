@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   Search, 
   Filter, 
@@ -9,7 +9,8 @@ import {
   MoreVertical, 
   CheckCircle2, 
   AlertCircle,
-  Download
+  Download,
+  Loader2
 } from "lucide-react";
 import AdmissionModal from "@/components/modals/AdmissionModal";
 import StudentProfileModal from "@/components/modals/StudentProfileModal";
@@ -20,37 +21,76 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
-const initialStudents = [
-  { id: 1, name: "Aarav Sharma", rollNo: "EL-4082", gender: "Male", phone: "+91 98765 43210", email: "aarav.s@gmail.com", course: "IIT-JEE Advanced", batch: "JEE Mastermind 2026", parentName: "Ramesh Sharma", parentPhone: "+91 98111 22334", feeStatus: "Paid", admissionDate: "12 May 2026" },
-  { id: 2, name: "Ananya Roy", rollNo: "EL-4083", gender: "Female", phone: "+91 98765 12345", email: "ananya.r@gmail.com", course: "NEET Medical Achievers", batch: "NEET Super 30", parentName: "Sunil Roy", parentPhone: "+91 98222 33445", feeStatus: "Partial", admissionDate: "14 Jun 2026" },
-  { id: 3, name: "Rohan Verma", rollNo: "EL-4080", gender: "Male", phone: "+91 98765 99887", email: "rohan.v@gmail.com", course: "Class 10 Foundation", batch: "Foundation Class 10 Batch B", parentName: "Vijay Verma", parentPhone: "+91 98333 44556", feeStatus: "Paid", admissionDate: "01 Jul 2026" },
-  { id: 4, name: "Priya Nair", rollNo: "EL-4078", gender: "Female", phone: "+91 98765 55443", email: "priya.n@gmail.com", course: "Class 12 Physics", batch: "Class 12 Boards Rankers", parentName: "Deepak Nair", parentPhone: "+91 98444 55667", feeStatus: "Overdue", admissionDate: "20 Jul 2026" },
-  { id: 5, name: "Kshitij Gupta", rollNo: "EL-5520", gender: "Male", phone: "+91 98765 66778", email: "kshitij@gmail.com", course: "IIT-JEE Advanced", batch: "JEE Mastermind 2026", parentName: "Alok Gupta", parentPhone: "+91 98555 66778", feeStatus: "Paid", admissionDate: "02 Aug 2026" },
-  { id: 6, name: "Isha Malhotra", rollNo: "EL-3990", gender: "Female", phone: "+91 98765 77889", email: "isha.m@gmail.com", course: "NEET Medical Achievers", batch: "NEET Super 30", parentName: "Vikram Malhotra", parentPhone: "+91 98666 77889", feeStatus: "Overdue", admissionDate: "05 Aug 2026" },
-];
+import { exportToCsv } from "@/lib/export-utils";
 
 export default function StudentsPage() {
-  const [students, setStudents] = useState(initialStudents);
+  const [students, setStudents] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedBatch, setSelectedBatch] = useState("All");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState(null);
 
-  const handleAddStudent = (newStudent) => {
-    setStudents((prev) => [
-      { id: Date.now(), ...newStudent },
-      ...prev,
-    ]);
+  const fetchStudents = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams();
+      if (search) params.append("search", search);
+      if (selectedBatch && selectedBatch !== "All") params.append("batch", selectedBatch);
+
+      const res = await fetch(`/api/students?${params.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          setStudents(json.data);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load students:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [search, selectedBatch]);
+
+  useEffect(() => {
+    const delayDebounce = setTimeout(() => {
+      fetchStudents();
+    }, 300);
+    return () => clearTimeout(delayDebounce);
+  }, [fetchStudents]);
+
+  const handleAddStudent = async (newStudent) => {
+    try {
+      const res = await fetch("/api/students", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newStudent),
+      });
+      if (res.ok) {
+        fetchStudents();
+      }
+    } catch (err) {
+      console.error("Add student error:", err);
+    }
   };
 
-  const filteredStudents = students.filter((s) => {
-    const matchesSearch =
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.rollNo.toLowerCase().includes(search.toLowerCase()) ||
-      s.phone.includes(search);
-    const matchesBatch = selectedBatch === "All" || s.batch.includes(selectedBatch);
-    return matchesSearch && matchesBatch;
-  });
+  const handleExportCSV = () => {
+    exportToCsv(
+      "EduLeap_Students_Directory",
+      [
+        { label: "Roll No", key: "rollNo" },
+        { label: "Student Name", key: "name" },
+        { label: "Phone", key: "phone" },
+        { label: "Course / Stream", key: "course" },
+        { label: "Batch", key: "batch" },
+        { label: "Parent Name", key: "parentName" },
+        { label: "Parent Phone", key: "parentPhone" },
+        { label: "Fee Status", key: "feeStatus" },
+      ],
+      students
+    );
+  };
+
 
   return (
     <div className="space-y-6">
@@ -59,7 +99,7 @@ export default function StudentsPage() {
         <div>
           <h1 className="text-2xl font-extrabold text-[#0F172A]">Student Management Directory</h1>
           <p className="text-xs text-[#64748B] mt-0.5">
-            Manage student admissions, batch allocations, and profile cards ({filteredStudents.length} Students)
+            Manage student admissions, batch allocations, and profile cards ({students.length} Students)
           </p>
         </div>
 
@@ -100,95 +140,103 @@ export default function StudentsPage() {
               </select>
             </div>
 
-            <Button variant="outline" size="sm" className="gap-1.5">
+            <Button variant="outline" size="sm" onClick={handleExportCSV} className="gap-1.5">
               <Download size={14} />
               <span>Export CSV</span>
             </Button>
+
           </div>
         </CardContent>
       </Card>
 
       {/* Students Table */}
       <Card className="overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Roll No</TableHead>
-              <TableHead>Student Name</TableHead>
-              <TableHead>Stream & Assigned Batch</TableHead>
-              <TableHead>Parent Details</TableHead>
-              <TableHead>Fee Status</TableHead>
-              <TableHead className="text-center">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredStudents.map((s) => (
-              <TableRow
-                key={s.id}
-                onClick={() => setSelectedStudent(s)}
-                className="cursor-pointer hover:bg-[#F8FAFC] transition-colors"
-              >
-                <TableCell>
-                  <Badge variant="default">{s.rollNo}</Badge>
-                </TableCell>
-
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-8 w-8">
-                      <AvatarFallback className="bg-[#4F46E5]/10 text-[#4F46E5]">
-                        {s.name.charAt(0)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <p className="font-bold text-[#0F172A]">{s.name}</p>
-                      <p className="text-[11px] text-[#64748B] flex items-center gap-1 mt-0.5">
-                        <Phone size={10} /> {s.phone}
-                      </p>
-                    </div>
-                  </div>
-                </TableCell>
-
-                <TableCell>
-                  <p className="font-bold text-[#0F172A]">{s.course}</p>
-                  <p className="text-[11px] text-[#64748B]">{s.batch}</p>
-                </TableCell>
-
-                <TableCell>
-                  <p className="font-semibold text-[#0F172A]">{s.parentName}</p>
-                  <p className="text-[11px] text-[#64748B]">{s.parentPhone}</p>
-                </TableCell>
-
-                <TableCell>
-                  <Badge
-                    variant={
-                      s.feeStatus === "Paid"
-                        ? "success"
-                        : s.feeStatus === "Partial"
-                        ? "warning"
-                        : "destructive"
-                    }
-                    className="gap-1"
-                  >
-                    {s.feeStatus === "Paid" && <CheckCircle2 size={11} />}
-                    {s.feeStatus === "Overdue" && <AlertCircle size={11} />}
-                    <span>{s.feeStatus}</span>
-                  </Badge>
-                </TableCell>
-
-                <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedStudent(s)}
-                    className="text-xs font-bold text-[#2563EB]"
-                  >
-                    View Profile
-                  </Button>
-                </TableCell>
+        {loading && students.length === 0 ? (
+          <div className="p-12 flex flex-col items-center justify-center space-y-3">
+            <Loader2 size={32} className="animate-spin text-[#2563EB]" />
+            <p className="text-xs text-[#64748B] font-semibold">Loading student records from PostgreSQL database...</p>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Roll No</TableHead>
+                <TableHead>Student Name</TableHead>
+                <TableHead>Stream & Assigned Batch</TableHead>
+                <TableHead>Parent Details</TableHead>
+                <TableHead>Fee Status</TableHead>
+                <TableHead className="text-center">Actions</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {students.map((s) => (
+                <TableRow
+                  key={s.id}
+                  onClick={() => setSelectedStudent(s)}
+                  className="cursor-pointer hover:bg-[#F8FAFC] transition-colors"
+                >
+                  <TableCell>
+                    <Badge variant="default">{s.rollNo}</Badge>
+                  </TableCell>
+
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-8 w-8">
+                        <AvatarFallback className="bg-[#4F46E5]/10 text-[#4F46E5]">
+                          {s.name.charAt(0)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div>
+                        <p className="font-bold text-[#0F172A]">{s.name}</p>
+                        <p className="text-[11px] text-[#64748B] flex items-center gap-1 mt-0.5">
+                          <Phone size={10} /> {s.phone}
+                        </p>
+                      </div>
+                    </div>
+                  </TableCell>
+
+                  <TableCell>
+                    <p className="font-bold text-[#0F172A]">{s.course}</p>
+                    <p className="text-[11px] text-[#64748B]">{s.batch}</p>
+                  </TableCell>
+
+                  <TableCell>
+                    <p className="font-semibold text-[#0F172A]">{s.parentName}</p>
+                    <p className="text-[11px] text-[#64748B]">{s.parentPhone}</p>
+                  </TableCell>
+
+                  <TableCell>
+                    <Badge
+                      variant={
+                        s.feeStatus === "Paid"
+                          ? "success"
+                          : s.feeStatus === "Partial"
+                          ? "warning"
+                          : "destructive"
+                      }
+                      className="gap-1"
+                    >
+                      {s.feeStatus === "Paid" && <CheckCircle2 size={11} />}
+                      {s.feeStatus === "Overdue" && <AlertCircle size={11} />}
+                      <span>{s.feeStatus}</span>
+                    </Badge>
+                  </TableCell>
+
+                  <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setSelectedStudent(s)}
+                      className="text-xs font-bold text-[#2563EB]"
+                    >
+                      View Profile
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </Card>
 
       <AdmissionModal

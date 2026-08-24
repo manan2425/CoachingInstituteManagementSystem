@@ -1,0 +1,601 @@
+// Prisma Schema for EduLeap AI-Powered Coaching Institute Management SaaS
+// Supporting full Data Dictionary & Multi-Tenant entities
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  SUPER_ADMIN
+  INSTITUTE_ADMIN
+  FACULTY
+  STUDENT
+  PARENT
+}
+
+enum FeeStatus {
+  Paid
+  Partial
+  Overdue
+  Pending
+}
+
+enum AttendanceStatus {
+  Present
+  Absent
+  Late
+}
+
+enum ExamStatus {
+  Scheduled
+  Ongoing
+  Completed
+}
+
+enum LeadStatus {
+  NEW_LEAD
+  DEMO_SCHEDULED
+  COUNSELING_DONE
+  CONVERTED
+  DROPPED
+}
+
+// 1. Tenant / Institute
+model Institute {
+  id              String   @id @default(cuid())
+  name            String
+  code            String   @unique
+  tagline         String?
+  directorName    String?
+  phone           String?
+  email           String?
+  address         String?
+  upiId           String?
+  lateFeeFine     Float?   @default(50)
+  whatsappSender  String?  @default("EduLeap Official Desk")
+  logoUrl         String?
+  status          String   @default("Active")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  users           User[]
+  students        Student[]
+  faculty         Faculty[]
+  courses         Course[]
+  expenses        Expense[]
+  inquiries       Inquiry[]
+  announcements   Announcement[]
+  studyMaterials  StudyMaterial[]
+  subscriptions   Subscription[]
+}
+
+// 2. User Accounts
+model User {
+  id            String    @id @default(cuid())
+  instituteId   String?
+  name          String
+  email         String    @unique
+  passwordHash  String
+  role          Role      @default(INSTITUTE_ADMIN)
+  phone         String?
+  avatarUrl     String?
+  status        String    @default("Active")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  institute     Institute? @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  student       Student?
+  faculty       Faculty?
+  parent        Parent?
+  notifications Notification[]
+  aiInteractions AIInteraction[]
+}
+
+// 3. Parent Details
+model Parent {
+  id           String    @id @default(cuid())
+  userId       String?   @unique
+  name         String
+  email        String?
+  phone        String
+  relationship String?   @default("Parent")
+  occupation   String?
+  createdAt    DateTime  @default(now())
+
+  user         User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  students     Student[]
+}
+
+// 4. Student Entity
+model Student {
+  id               String       @id @default(cuid())
+  instituteId      String
+  userId           String?      @unique
+  parentId         String?
+  rollNo           String       @unique
+  name             String
+  email            String?
+  phone            String
+  gender           String?
+  dob              DateTime?
+  admissionDate    DateTime     @default(now())
+  status           String       @default("Active")
+  feeStatus        FeeStatus    @default(Pending)
+  emergencyContact String?
+  address          String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  institute        Institute    @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  user             User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  parent           Parent?      @relation(fields: [parentId], references: [id], onDelete: SetNull)
+  
+  enrollments      Enrollment[]
+  attendance       Attendance[]
+  submissions      AssignmentSubmission[]
+  results          Result[]
+  invoices         Invoice[]
+  payments         Payment[]
+  aiInsights       AIInsight[]
+}
+
+// 5. Faculty / Educators
+model Faculty {
+  id              String          @id @default(cuid())
+  instituteId     String
+  userId          String?         @unique
+  name            String
+  title           String?
+  subject         String
+  qualification   String?
+  experience      String?
+  phone           String
+  email           String
+  rating          String?         @default("4.9")
+  hoursPerWeek    String?         @default("24 hrs / week")
+  color           String?         @default("#2563EB")
+  status          String          @default("Active")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  institute       Institute       @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  user            User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  
+  batches         Batch[]
+  courses         Course[]
+  assignments     Assignment[]
+  timetables      Timetable[]
+  studyMaterials  StudyMaterial[]
+  questionBanks   QuestionBank[]
+}
+
+// 6. Courses
+model Course {
+  id              String          @id @default(cuid())
+  instituteId     String
+  leadFacultyId   String?
+  title           String
+  code            String?
+  description     String?
+  batchName       String?
+  overallProgress Int             @default(0)
+  completedLessons Int            @default(0)
+  totalLessons    Int             @default(0)
+  totalHours      Int             @default(0)
+  status          String          @default("Active")
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  institute       Institute       @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  leadFaculty     Faculty?        @relation(fields: [leadFacultyId], references: [id], onDelete: SetNull)
+  
+  modules         CourseModule[]
+  subjects        Subject[]
+  batches         Batch[]
+  feeStructures   FeeStructure[]
+}
+
+// 7. Course Syllabus Modules
+model CourseModule {
+  id            String   @id @default(cuid())
+  courseId      String
+  title         String
+  lessonsCount  Int      @default(10)
+  duration      String?  @default("30 Hours")
+  status        String   @default("Upcoming") // Completed, In Progress, Upcoming
+  order         Int      @default(1)
+  createdAt     DateTime @default(now())
+
+  course        Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+// 8. Subjects
+model Subject {
+  id            String          @id @default(cuid())
+  courseId      String
+  name          String
+  code          String?
+  description   String?
+  status        String          @default("Active")
+
+  course        Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  timetables    Timetable[]
+  studyMaterials StudyMaterial[]
+  assignments   Assignment[]
+  questionBanks QuestionBank[]
+  exams         Exam[]
+}
+
+// 9. Batches
+model Batch {
+  id             String          @id @default(cuid())
+  courseId       String
+  facultyId      String?
+  title          String
+  stream         String
+  room           String?
+  capacity       Int             @default(50)
+  enrolledCount  Int             @default(0)
+  scheduleTime   String?
+  status         String          @default("Active") // Active, Near Capacity, FULL
+  badgeVariant   String?         @default("default")
+  colorClass     String?         @default("bg-[#2563EB]")
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  course         Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  faculty        Faculty?        @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  
+  enrollments    Enrollment[]
+  attendance     Attendance[]
+  timetables     Timetable[]
+  assignments    Assignment[]
+  exams          Exam[]
+  studyMaterials StudyMaterial[]
+}
+
+// 10. Student Enrollment in Batch
+model Enrollment {
+  id             String    @id @default(cuid())
+  studentId      String
+  batchId        String
+  enrolledAt     DateTime  @default(now())
+  status         String    @default("Active")
+
+  student        Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  batch          Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, batchId])
+}
+
+// 11. Attendance Records
+model Attendance {
+  id             String           @id @default(cuid())
+  studentId      String
+  batchId        String
+  date           DateTime
+  status         AttendanceStatus @default(Present)
+  markedBy       String?
+  remarks        String?
+  createdAt      DateTime         @default(now())
+
+  student        Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  batch          Batch            @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, batchId, date])
+}
+
+// 12. Timetable Schedule
+model Timetable {
+  id             String    @id @default(cuid())
+  batchId        String
+  subjectId      String?
+  facultyId      String?
+  day            String    // Monday, Tuesday, etc.
+  timeSlot       String    // "09:00 AM - 10:30 AM"
+  subjectName    String
+  room           String
+  status         String    @default("Upcoming") // Completed, Ongoing, Upcoming
+  createdAt      DateTime  @default(now())
+
+  batch          Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  subject        Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  faculty        Faculty?  @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+}
+
+// 13. Study Material & DPPs
+model StudyMaterial {
+  id             String    @id @default(cuid())
+  instituteId    String
+  facultyId      String?
+  subjectId      String?
+  batchId        String?
+  title          String
+  subject        String
+  format         String    @default("PDF Module")
+  fileUrl        String?
+  downloads      Int       @default(0)
+  dateDispatched DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+
+  institute      Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  faculty        Faculty?  @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  subRelation    Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  batch          Batch?    @relation(fields: [batchId], references: [id], onDelete: SetNull)
+}
+
+// 14. Assignments
+model Assignment {
+  id             String    @id @default(cuid())
+  facultyId      String?
+  batchId        String
+  subjectId      String?
+  title          String
+  subject        String
+  dueDate        DateTime
+  maxMarks       Int       @default(100)
+  totalStudents  Int       @default(0)
+  submissionsCount Int     @default(0)
+  status         String    @default("Active") // Active, Completed
+  createdAt      DateTime  @default(now())
+
+  faculty        Faculty?  @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  batch          Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  subRelation    Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  
+  submissions    AssignmentSubmission[]
+}
+
+// 15. Assignment Submissions
+model AssignmentSubmission {
+  id             String    @id @default(cuid())
+  assignmentId   String
+  studentId      String
+  filename       String
+  fileUrl        String?
+  submissionDate DateTime  @default(now())
+  grade          String?   @default("-")
+  feedback       String?
+  status         String    @default("Submitted") // Submitted, Graded
+
+  assignment     Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student        Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// 16. Exams / Test Series
+model Exam {
+  id             String    @id @default(cuid())
+  batchId        String
+  subjectId      String?
+  title          String
+  date           DateTime
+  totalAppeared  Int       @default(0)
+  maxMarks       Int       @default(300)
+  avgScore       String?   @default("-")
+  highestScore   String?   @default("-")
+  status         ExamStatus @default(Scheduled)
+  createdAt      DateTime  @default(now())
+
+  batch          Batch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  subRelation    Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  
+  results        Result[]
+  questions      Question[]
+}
+
+// 17. Question Banks
+model QuestionBank {
+  id             String    @id @default(cuid())
+  subjectId      String?
+  facultyId      String?
+  title          String
+  topic          String?
+  createdAt      DateTime  @default(now())
+
+  subject        Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  faculty        Faculty?  @relation(fields: [facultyId], references: [id], onDelete: SetNull)
+  questions      Question[]
+}
+
+// 18. Questions
+model Question {
+  id             String        @id @default(cuid())
+  questionBankId String?
+  examId         String?
+  questionText   String
+  questionType   String        @default("MCQ") // MCQ, SHORT_ANSWER, NUMERICAL
+  difficulty     String?       @default("Medium") // Easy, Medium, Hard
+  marks          Int           @default(4)
+  options        Json?
+  answer         String?
+  createdAt      DateTime      @default(now())
+
+  questionBank   QuestionBank? @relation(fields: [questionBankId], references: [id], onDelete: SetNull)
+  exam           Exam?         @relation(fields: [examId], references: [id], onDelete: SetNull)
+}
+
+// 19. Exam Results & Scorecards
+model Result {
+  id             String    @id @default(cuid())
+  examId         String
+  studentId      String
+  testName       String
+  physicsMarks   Int       @default(0)
+  chemMarks      Int       @default(0)
+  mathMarks      Int       @default(0)
+  totalScore     Int       @default(0)
+  maxMarks       Int       @default(300)
+  percentile     String?
+  rank           Int?
+  remarks        String?
+  publishedAt    DateTime  @default(now())
+
+  exam           Exam      @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student        Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// 20. Fee Structures
+model FeeStructure {
+  id             String    @id @default(cuid())
+  courseId       String
+  feeName        String
+  amount         Float
+  dueDate        DateTime?
+  description    String?
+  createdAt      DateTime  @default(now())
+
+  course         Course    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+}
+
+// 21. Student Fee Invoices
+model Invoice {
+  id             String    @id @default(cuid())
+  studentId      String
+  invoiceNumber  String    @unique
+  totalFee       Float
+  paidAmount     Float     @default(0)
+  pendingAmount  Float     @default(0)
+  dueDate        DateTime
+  status         FeeStatus @default(Pending)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  student        Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  payments       Payment[]
+}
+
+// 22. Payments Ledger
+model Payment {
+  id             String    @id @default(cuid())
+  invoiceId      String?
+  studentId      String
+  receiptNo      String    @unique
+  amount         Float
+  paymentMethod  String    @default("UPI") // UPI, Cash, Bank Transfer, Net Banking
+  transactionId  String?
+  paymentDate    DateTime  @default(now())
+  status         String    @default("Success")
+
+  invoice        Invoice?  @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  student        Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// 23. Expenses Ledger
+model Expense {
+  id             String    @id @default(cuid())
+  instituteId    String
+  receiptNo      String    @unique
+  title          String
+  category       String    // Faculty Payout, Campus Rent & Utilities, Printing & DPP Material, Marketing & Pamphlets
+  payee          String
+  amount         Float
+  paymentMethod  String    @default("Bank Transfer")
+  date           DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+
+  institute      Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+}
+
+// 24. Admission Inquiries & Leads
+model Inquiry {
+  id             String     @id @default(cuid())
+  instituteId    String
+  studentName    String
+  parentName     String?
+  phone          String
+  email          String?
+  school         String?
+  targetCourse   String
+  leadSource     String     @default("Walk-in Desk") // Walk-in Desk, Website Form, Parent Referral, Social Media Ad
+  followUpDate   DateTime?
+  status         LeadStatus @default(NEW_LEAD)
+  date           DateTime   @default(now())
+  notes          String?
+
+  institute      Institute  @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+}
+
+// 25. Announcements & Broadcast Notices
+model Announcement {
+  id             String    @id @default(cuid())
+  instituteId    String
+  createdBy      String?
+  title          String
+  message        String
+  audience       String    @default("All Students & Parents")
+  category       String    @default("Exam Alert") // Exam Alert, Holiday Notice, PTM Notice, Academic
+  priority       String    @default("Normal") // Normal, Urgent
+  sentCount      Int       @default(0)
+  createdAt      DateTime  @default(now())
+
+  institute      Institute @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+}
+
+// 26. In-App Notifications
+model Notification {
+  id             String    @id @default(cuid())
+  userId         String
+  title          String
+  desc           String
+  type           String    @default("warning") // warning, success, ai
+  isRead         Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// 27. AI Interaction History
+model AIInteraction {
+  id              String    @id @default(cuid())
+  userId          String
+  interactionType String    // Parent Alert, Fee Reminder, Performance Insight, Doubt Solver
+  prompt          String
+  response        String
+  metadata        Json?
+  createdAt       DateTime  @default(now())
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// 28. AI Insights on Students
+model AIInsight {
+  id             String    @id @default(cuid())
+  studentId      String
+  insightType    String    // Strength, Weakness, Risk, Recommendation
+  riskLevel      String?   // Low, Medium, High
+  insight        String
+  recommendation String?
+  createdAt      DateTime  @default(now())
+
+  student        Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+// 29. Subscription Plans & Subscriptions
+model SubscriptionPlan {
+  id                String         @id @default(cuid())
+  planName          String         @unique // Starter, Growth, Pro, Enterprise
+  price             Float
+  studentLimit      Int?
+  aiFeatures        Boolean        @default(false)
+  advancedAnalytics Boolean        @default(false)
+  status            String         @default("Active")
+  
+  subscriptions     Subscription[]
+}
+
+model Subscription {
+  id             String           @id @default(cuid())
+  instituteId    String
+  planId         String
+  startDate      DateTime         @default(now())
+  endDate        DateTime?
+  status         String           @default("Active")
+  autoRenew      Boolean          @default(true)
+
+  institute      Institute        @relation(fields: [instituteId], references: [id], onDelete: Cascade)
+  plan           SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}

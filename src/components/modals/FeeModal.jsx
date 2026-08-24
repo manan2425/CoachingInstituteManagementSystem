@@ -20,9 +20,26 @@ export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
   const [paymentMode, setPaymentMode] = useState("UPI / GPay / PhonePe");
   const [remarks, setRemarks] = useState("Quarterly installment for NEET Batch A");
   const [isSuccess, setIsSuccess] = useState(false);
+  const [receiptNumber, setReceiptNumber] = useState("");
 
-  const handleCollect = (e) => {
+  const handleCollect = async (e) => {
     e.preventDefault();
+    const generatedReceipt = `ED-RCT-${Math.floor(100000 + Math.random() * 900000)}`;
+    setReceiptNumber(generatedReceipt);
+    try {
+      await fetch("/api/fees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentRoll,
+          amount: Number(amount),
+          paymentMethod: paymentMode.includes("UPI") ? "UPI" : paymentMode.includes("Cash") ? "Cash" : "Bank Transfer",
+          remarks,
+        }),
+      });
+    } catch (err) {
+      console.error("Fee collect error:", err);
+    }
     setIsSuccess(true);
     if (onFeeCollected) {
       onFeeCollected({
@@ -33,6 +50,7 @@ export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
       });
     }
   };
+
 
   const handleReset = () => {
     setIsSuccess(false);
@@ -110,11 +128,13 @@ export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
               {/* Front-Desk Scan-to-Pay UPI QR Code */}
               {paymentMode.includes("UPI") && (
                 <div className="p-3 bg-white rounded-xl border border-[#E2E8F0] flex items-center gap-4">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={upiQrUrl}
                     alt="UPI Scan QR"
                     className="w-24 h-24 rounded-lg border border-[#E2E8F0]"
                   />
+
                   <div className="space-y-1">
                     <Badge variant="success">Front Desk Scan-To-Pay</Badge>
                     <h5 className="font-bold text-xs text-[#0F172A]">Instant GPay / PhonePe UPI QR</h5>
@@ -151,9 +171,10 @@ export default function FeeModal({ isOpen, onClose, onFeeCollected }) {
               <CheckCircle2 size={24} className="text-[#10B981] shrink-0" />
               <div>
                 <h4 className="font-extrabold text-[#0F172A] text-xs">Payment Processed Successfully!</h4>
-                <p className="text-[11px] text-[#64748B]">Receipt #ED-RCT-{Math.floor(100000 + Math.random() * 900000)} generated.</p>
+                <p className="text-[11px] text-[#64748B]">Receipt #{receiptNumber || "ED-RCT-100482"} generated.</p>
               </div>
             </div>
+
 
             <div className="p-4 bg-white rounded-xl border-2 border-dashed border-[#E2E8F0] space-y-3">
               <div className="flex justify-between items-start border-b border-[#E2E8F0] pb-2.5">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   CheckCircle2, 
   XCircle, 
@@ -8,7 +8,8 @@ import {
   Save, 
   Calendar,
   Send,
-  GraduationCap
+  GraduationCap,
+  Loader2
 } from "lucide-react";
 import StudentIdCardModal from "@/components/modals/StudentIdCardModal";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -16,21 +17,44 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 
-const initialAttendance = [
-  { id: 1, name: "Aarav Sharma", rollNo: "EL-4082", status: "Present", phone: "+91 98765 43210", parentName: "Ramesh Sharma" },
-  { id: 2, name: "Ananya Roy", rollNo: "EL-4083", status: "Present", phone: "+91 98765 12345", parentName: "Sunil Roy" },
-  { id: 3, name: "Rohan Verma", rollNo: "EL-4080", status: "Absent", phone: "+91 98765 99887", parentName: "Vijay Verma" },
-  { id: 4, name: "Priya Nair", rollNo: "EL-4078", status: "Present", phone: "+91 98765 55443", parentName: "Deepak Nair" },
-  { id: 5, name: "Kshitij Gupta", rollNo: "EL-5520", status: "Late", phone: "+91 98765 66778", parentName: "Alok Gupta" },
-  { id: 6, name: "Isha Malhotra", rollNo: "EL-3990", status: "Absent", phone: "+91 98765 77889", parentName: "Vikram Malhotra" },
-];
-
 export default function AttendancePage() {
   const [date, setDate] = useState("2026-08-10");
   const [batch, setBatch] = useState("JEE Mastermind 2026");
-  const [students, setStudents] = useState(initialAttendance);
+  const [students, setStudents] = useState([]);
+  const [stats, setStats] = useState({
+    presentCount: 4,
+    absentCount: 2,
+    lateCount: 1,
+    total: 6,
+    attendanceRate: 67,
+  });
   const [saved, setSaved] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [selectedStudentForBadge, setSelectedStudentForBadge] = useState(null);
+
+  const fetchAttendance = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams({ date, batch });
+      const res = await fetch(`/api/attendance?${params.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          if (json.data.students) setStudents(json.data.students);
+          if (json.data.stats) setStats(json.data.stats);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load attendance:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [date, batch]);
+
+  useEffect(() => {
+    fetchAttendance();
+  }, [fetchAttendance]);
+
 
   const toggleStatus = (id, newStatus) => {
     setStudents((prev) =>
@@ -50,9 +74,27 @@ export default function AttendancePage() {
   const lateCount = students.filter((s) => s.status === "Late").length;
   const total = students.length;
 
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const handleSave = async () => {
+    try {
+      setSaved(true);
+      await fetch("/api/attendance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          batch,
+          date,
+          records: students.map((s) => ({
+            studentId: s.id,
+            rollNo: s.rollNo,
+            status: s.status,
+          })),
+        }),
+      });
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      console.error("Save attendance error:", err);
+      setSaved(false);
+    }
   };
 
   return (
@@ -95,10 +137,10 @@ export default function AttendancePage() {
               onChange={(e) => setBatch(e.target.value)}
               className="w-full h-10 px-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs font-bold text-[#2563EB] focus:outline-none"
             >
-              <option>JEE Mastermind 2026 (07:30 AM)</option>
-              <option>NEET Super 30 (11:00 AM)</option>
-              <option>Class 10 Foundation (04:00 PM)</option>
-              <option>Class 12 Boards Rankers (05:30 PM)</option>
+              <option>JEE Mastermind 2026</option>
+              <option>NEET Super 30</option>
+              <option>Class 10 Foundation</option>
+              <option>Class 12 Boards Rankers</option>
             </select>
           </div>
 
@@ -127,77 +169,84 @@ export default function AttendancePage() {
         <CardHeader className="bg-[#F8FAFC] flex flex-row items-center justify-between">
           <CardTitle>Batch Roll Call ({batch})</CardTitle>
           <Badge variant="default">
-            {Math.round((presentCount / total) * 100)}% Attendance Rate
+            {total > 0 ? Math.round((presentCount / total) * 100) : 0}% Attendance Rate
           </Badge>
         </CardHeader>
 
-        <CardContent className="divide-y divide-[#E2E8F0] p-0">
-          {students.map((s) => (
-            <div key={s.id} className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors">
-              <div className="flex items-center gap-3">
-                <Badge variant="default">{s.rollNo}</Badge>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-bold text-sm text-[#0F172A]">{s.name}</h4>
-                    <button
-                      onClick={() => setSelectedStudentForBadge(s)}
-                      className="text-[10px] text-[#2563EB] font-bold hover:underline flex items-center gap-0.5"
-                    >
-                      <GraduationCap size={12} /> Badge
-                    </button>
+        {loading && students.length === 0 ? (
+          <div className="p-12 flex flex-col items-center justify-center space-y-3">
+            <Loader2 size={32} className="animate-spin text-[#2563EB]" />
+            <p className="text-xs text-[#64748B] font-semibold">Loading batch attendance roster...</p>
+          </div>
+        ) : (
+          <CardContent className="divide-y divide-[#E2E8F0] p-0">
+            {students.map((s) => (
+              <div key={s.id} className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors">
+                <div className="flex items-center gap-3">
+                  <Badge variant="default">{s.rollNo}</Badge>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h4 className="font-bold text-sm text-[#0F172A]">{s.name}</h4>
+                      <button
+                        onClick={() => setSelectedStudentForBadge(s)}
+                        className="text-[10px] text-[#2563EB] font-bold hover:underline flex items-center gap-0.5"
+                      >
+                        <GraduationCap size={12} /> Badge
+                      </button>
+                    </div>
+                    <p className="text-xs text-[#64748B]">Batch Enrolled Student</p>
                   </div>
-                  <p className="text-xs text-[#64748B]">Batch Enrolled Student</p>
+                </div>
+
+                {/* Status Selector Buttons */}
+                <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+                  <Button
+                    variant={s.status === "Present" ? "success" : "ghost"}
+                    size="sm"
+                    onClick={() => toggleStatus(s.id, "Present")}
+                    className="flex-1 sm:flex-initial gap-1.5"
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>Present</span>
+                  </Button>
+
+                  <Button
+                    variant={s.status === "Absent" ? "destructive" : "ghost"}
+                    size="sm"
+                    onClick={() => toggleStatus(s.id, "Absent")}
+                    className="flex-1 sm:flex-initial gap-1.5"
+                  >
+                    <XCircle size={14} />
+                    <span>Absent</span>
+                  </Button>
+
+                  {s.status === "Absent" && (
+                    <Button
+                      variant="success"
+                      size="sm"
+                      onClick={() => handleSendWhatsAppAbsentAlert(s)}
+                      className="bg-[#25D366] hover:bg-[#128C7E] text-white text-xs gap-1"
+                      title="Send WhatsApp Absent Warning to Parent"
+                    >
+                      <Send size={12} />
+                      <span>WhatsApp Alert</span>
+                    </Button>
+                  )}
+
+                  <Button
+                    variant={s.status === "Late" ? "warning" : "ghost"}
+                    size="sm"
+                    onClick={() => toggleStatus(s.id, "Late")}
+                    className="flex-1 sm:flex-initial gap-1.5 bg-amber-500 text-white hover:bg-amber-600"
+                  >
+                    <Clock size={14} />
+                    <span>Late</span>
+                  </Button>
                 </div>
               </div>
-
-              {/* Status Selector Buttons */}
-              <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
-                <Button
-                  variant={s.status === "Present" ? "success" : "ghost"}
-                  size="sm"
-                  onClick={() => toggleStatus(s.id, "Present")}
-                  className="flex-1 sm:flex-initial gap-1.5"
-                >
-                  <CheckCircle2 size={14} />
-                  <span>Present</span>
-                </Button>
-
-                <Button
-                  variant={s.status === "Absent" ? "destructive" : "ghost"}
-                  size="sm"
-                  onClick={() => toggleStatus(s.id, "Absent")}
-                  className="flex-1 sm:flex-initial gap-1.5"
-                >
-                  <XCircle size={14} />
-                  <span>Absent</span>
-                </Button>
-
-                {s.status === "Absent" && (
-                  <Button
-                    variant="success"
-                    size="sm"
-                    onClick={() => handleSendWhatsAppAbsentAlert(s)}
-                    className="bg-[#25D366] hover:bg-[#128C7E] text-white text-xs gap-1"
-                    title="Send WhatsApp Absent Warning to Parent"
-                  >
-                    <Send size={12} />
-                    <span>WhatsApp Alert</span>
-                  </Button>
-                )}
-
-                <Button
-                  variant={s.status === "Late" ? "warning" : "ghost"}
-                  size="sm"
-                  onClick={() => toggleStatus(s.id, "Late")}
-                  className="flex-1 sm:flex-initial gap-1.5 bg-amber-500 text-white hover:bg-amber-600"
-                >
-                  <Clock size={14} />
-                  <span>Late</span>
-                </Button>
-              </div>
-            </div>
-          ))}
-        </CardContent>
+            ))}
+          </CardContent>
+        )}
       </Card>
 
       <StudentIdCardModal

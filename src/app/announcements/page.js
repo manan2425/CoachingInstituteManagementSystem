@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   Megaphone, 
   Send, 
@@ -10,52 +10,74 @@ import {
   Bell, 
   Sparkles, 
   Clock, 
-  Plus 
+  Plus, 
+  Loader2 
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
-const initialNotices = [
-  { id: 1, title: "Independence Day Holiday & Special Doubts Session Notice", audience: "All Students & Parents", category: "Holiday", date: "10 Aug 2026", sentCount: 1248, priority: "Normal" },
-  { id: 2, title: "JEE Advanced Full-Length Mock Test #5 Rescheduled to Sunday", audience: "JEE Mastermind 2026 Batch", category: "Exam Alert", date: "08 Aug 2026", sentCount: 44, priority: "Urgent" },
-  { id: 3, title: "Mandatory Parent-Teacher Meeting (PTM) for NEET Super 30", audience: "NEET Super 30 Parents", category: "PTM Notice", date: "05 Aug 2026", sentCount: 30, priority: "Urgent" },
-  { id: 4, title: "New Physics & Chemistry DPP Solution Video Links Released", audience: "Class 12 Boards Rankers", category: "Academic", date: "02 Aug 2026", sentCount: 50, priority: "Normal" },
-];
-
 export default function AnnouncementsPage() {
-  const [notices, setNotices] = useState(initialNotices);
+  const [notices, setNotices] = useState([]);
   const [headline, setHeadline] = useState("");
   const [bodyText, setBodyText] = useState("");
   const [targetAudience, setTargetAudience] = useState("All Students & Parents");
   const [category, setCategory] = useState("Exam Alert");
   const [isUrgent, setIsUrgent] = useState(false);
-
   const [dispatched, setDispatched] = useState(false);
+  const [loading, setLoading] = useState(true);
 
-  const handlePublishNotice = (e) => {
+  const fetchNotices = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await fetch("/api/announcements");
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          setNotices(json.data);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load announcements:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchNotices();
+  }, [fetchNotices]);
+
+
+  const handlePublishNotice = async (e) => {
     e.preventDefault();
     if (!headline || !bodyText) return;
 
     setDispatched(true);
-    setTimeout(() => {
-      setNotices((prev) => [
-        {
-          id: Date.now(),
+    try {
+      const res = await fetch("/api/announcements", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           title: headline,
+          message: bodyText,
           audience: targetAudience,
           category,
-          date: new Date().toLocaleDateString(),
-          sentCount: targetAudience === "All Students & Parents" ? 1248 : 45,
           priority: isUrgent ? "Urgent" : "Normal",
-        },
-        ...prev,
-      ]);
-      setHeadline("");
-      setBodyText("");
+        }),
+      });
+
+      if (res.ok) {
+        setHeadline("");
+        setBodyText("");
+        fetchNotices();
+      }
+    } catch (err) {
+      console.error("Publish notice error:", err);
+    } finally {
       setDispatched(false);
-    }, 800);
+    }
   };
 
   return (
@@ -154,11 +176,46 @@ export default function AnnouncementsPage() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-[#0F172A] block mb-1">Notice Message Details *</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-bold text-[#0F172A] block">Notice Message Details *</label>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!headline) {
+                        alert("Please enter a notice headline first.");
+                        return;
+                      }
+                      try {
+                        const res = await fetch("/api/ai/draft", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            tool: "parentMessage",
+                            studentName: "Students & Parents",
+                            batchName: targetAudience,
+                            absentSubject: headline,
+                          }),
+                        });
+                        if (res.ok) {
+                          const json = await res.json();
+                          if (json.data?.draft) {
+                            setBodyText(json.data.draft);
+                          }
+                        }
+                      } catch {
+                        setBodyText(`Dear Parents and Students,\n\nThis is an official announcement from EduLeap Coaching Academy regarding: "${headline}".\n\nPlease make note of this circular and adhere to the scheduled academic guidelines.\n\nRegards,\nAcademic Administration`);
+                      }
+                    }}
+                    className="text-[11px] font-bold text-[#7C3AED] hover:underline flex items-center gap-1"
+                  >
+                    <Sparkles size={12} />
+                    <span>Auto-Draft with AI</span>
+                  </button>
+                </div>
                 <textarea
                   rows={4}
                   required
-                  placeholder="Type official notice message here..."
+                  placeholder="Type official notice message here or click Auto-Draft with AI..."
                   value={bodyText}
                   onChange={(e) => setBodyText(e.target.value)}
                   className="w-full p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs font-sans text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
@@ -178,6 +235,7 @@ export default function AnnouncementsPage() {
                   </>
                 )}
               </Button>
+
             </form>
           </CardContent>
         </Card>
@@ -192,34 +250,41 @@ export default function AnnouncementsPage() {
             <Badge variant="default">{notices.length} Sent</Badge>
           </CardHeader>
 
-          <CardContent className="divide-y divide-[#E2E8F0] p-0">
-            {notices.map((n) => (
-              <div key={n.id} className="p-4 space-y-2 hover:bg-[#F8FAFC] transition-colors">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Badge variant={n.priority === "Urgent" ? "destructive" : "default"}>
-                      {n.priority}
-                    </Badge>
-                    <Badge variant="outline">{n.category}</Badge>
+          {loading && notices.length === 0 ? (
+            <div className="p-12 flex flex-col items-center justify-center space-y-3">
+              <Loader2 size={32} className="animate-spin text-[#2563EB]" />
+              <p className="text-xs text-[#64748B] font-semibold">Loading notices...</p>
+            </div>
+          ) : (
+            <CardContent className="divide-y divide-[#E2E8F0] p-0">
+              {notices.map((n) => (
+                <div key={n.id} className="p-4 space-y-2 hover:bg-[#F8FAFC] transition-colors">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Badge variant={n.priority === "Urgent" ? "destructive" : "default"}>
+                        {n.priority}
+                      </Badge>
+                      <Badge variant="outline">{n.category}</Badge>
+                    </div>
+                    <span className="text-[11px] text-[#64748B] flex items-center gap-1 font-medium">
+                      <Clock size={12} /> {n.date}
+                    </span>
                   </div>
-                  <span className="text-[11px] text-[#64748B] flex items-center gap-1 font-medium">
-                    <Clock size={12} /> {n.date}
-                  </span>
-                </div>
 
-                <h4 className="font-extrabold text-sm text-[#0F172A] leading-snug">{n.title}</h4>
+                  <h4 className="font-extrabold text-sm text-[#0F172A] leading-snug">{n.title}</h4>
 
-                <div className="flex items-center justify-between pt-1 text-xs text-[#64748B]">
-                  <span className="flex items-center gap-1 font-semibold text-[#2563EB]">
-                    <Users size={14} /> Target: {n.audience}
-                  </span>
-                  <span className="font-bold text-[#10B981] flex items-center gap-1">
-                    <CheckCircle2 size={14} /> Dispatched to {n.sentCount} recipients
-                  </span>
+                  <div className="flex items-center justify-between pt-1 text-xs text-[#64748B]">
+                    <span className="flex items-center gap-1 font-semibold text-[#2563EB]">
+                      <Users size={14} /> Target: {n.audience}
+                    </span>
+                    <span className="font-bold text-[#10B981] flex items-center gap-1">
+                      <CheckCircle2 size={14} /> Dispatched to {n.sentCount} recipients
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </CardContent>
+              ))}
+            </CardContent>
+          )}
         </Card>
       </div>
     </div>

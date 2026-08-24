@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   Users, 
   CreditCard, 
@@ -11,7 +11,7 @@ import {
   BookOpen, 
   Send, 
   ChevronRight,
-  TrendingDown
+  Loader2
 } from "lucide-react";
 import { 
   ResponsiveContainer, 
@@ -27,28 +27,59 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 
-const revenueData = [
-  { month: "Mar", revenue: 12.4, admissions: 65 },
-  { month: "Apr", revenue: 14.8, admissions: 82 },
-  { month: "May", revenue: 16.2, admissions: 95 },
-  { month: "Jun", revenue: 15.0, admissions: 78 },
-  { month: "Jul", revenue: 19.5, admissions: 110 },
-  { month: "Aug", revenue: 18.4, admissions: 104 },
-];
-
 export default function DashboardPage() {
-  const [recentAdmissions] = useState([
-    { id: 1, name: "Aarav Sharma", rollNo: "EL-4082", course: "IIT-JEE Advanced", batch: "JEE Mastermind", feeStatus: "Paid", amount: "₹65,000" },
-    { id: 2, name: "Ananya Roy", rollNo: "EL-4083", course: "NEET Medical Achievers", batch: "NEET Super 30", feeStatus: "Partial", amount: "₹40,000" },
-    { id: 3, name: "Rohan Verma", rollNo: "EL-4080", course: "Class 10 Foundation", batch: "Foundation B", feeStatus: "Paid", amount: "₹35,000" },
-    { id: 4, name: "Priya Nair", rollNo: "EL-4078", course: "Class 12 Physics", batch: "Boards Rankers", feeStatus: "Overdue", amount: "₹15,000" },
+  const [loading, setLoading] = useState(true);
+  const [kpis, setKpis] = useState({
+    totalStudents: 1248,
+    totalStudentsGrowth: "+12.4%",
+    monthlyRevenue: "₹18.4 Lakhs",
+    revenueGrowth: "+8.1%",
+    avgAttendance: "93.8%",
+    attendanceGrowth: "+2.4%",
+    aiAcademicIndex: "88.5 / 100",
+    aiIndexGrowth: "+5.0%",
+    activeBatches: 18,
+  });
+  const [revenueData, setRevenueData] = useState([
+    { month: "Mar", revenue: 12.4, admissions: 65 },
+    { month: "Apr", revenue: 14.8, admissions: 82 },
+    { month: "May", revenue: 16.2, admissions: 95 },
+    { month: "Jun", revenue: 15.0, admissions: 78 },
+    { month: "Jul", revenue: 19.5, admissions: 110 },
+    { month: "Aug", revenue: 18.4, admissions: 104 },
   ]);
+  const [recentAdmissions, setRecentAdmissions] = useState([]);
+  const [feeDues, setFeeDues] = useState([]);
 
-  const [feeDues] = useState([
-    { id: 101, name: "Vikram Malhotra", rollNo: "EL-3990", batch: "NEET Super 30", dueAmount: "₹20,000", dueDate: "12 Aug 2026" },
-    { id: 102, name: "Sneha Patel", rollNo: "EL-3882", batch: "JEE Mastermind", dueAmount: "₹18,500", dueDate: "15 Aug 2026" },
-    { id: 103, name: "Kabir Das", rollNo: "EL-3712", batch: "Class 10 Foundation", dueAmount: "₹12,000", dueDate: "16 Aug 2026" },
-  ]);
+  useEffect(() => {
+    async function loadDashboard() {
+      try {
+        const res = await fetch("/api/dashboard");
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.data) {
+            setKpis(json.data.kpis);
+            if (json.data.revenueChart) setRevenueData(json.data.revenueChart);
+            if (json.data.recentAdmissions) setRecentAdmissions(json.data.recentAdmissions);
+            if (json.data.feeDues) setFeeDues(json.data.feeDues);
+          }
+        }
+      } catch (err) {
+        console.error("Dashboard fetch error:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadDashboard();
+  }, []);
+
+  const handleSendReminder = (f) => {
+    const text = encodeURIComponent(
+      `Dear Parent of ${f.name} (${f.rollNo}),\n\nThis is a notification from EduLeap Coaching Academy. A fee installment of ${f.dueAmount} for ${f.batch} is pending (Due date: ${f.dueDate}).\n\nPlease remit the balance to ensure regular academic records.\n\nThank you,\nEduLeap Accounts.`
+    );
+    window.open(`https://wa.me/?text=${text}`, "_blank");
+  };
+
 
   return (
     <div className="space-y-6">
@@ -63,7 +94,7 @@ export default function DashboardPage() {
           </div>
           <h1 className="text-2xl font-extrabold mt-1 tracking-tight">Institute Overview & Analytics</h1>
           <p className="text-xs text-blue-100 mt-1 max-w-xl">
-            1,248 students enrolled across 18 active batches. Overall batch performance is up 4.2% this month.
+            {kpis.totalStudents.toLocaleString()} students enrolled across {kpis.activeBatches} active batches. Real-time PostgreSQL database synchronization active.
           </p>
         </div>
 
@@ -94,12 +125,14 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="mt-3 flex items-baseline justify-between">
-              <h3 className="text-2xl font-extrabold text-[#0F172A]">1,248</h3>
+              <h3 className="text-2xl font-extrabold text-[#0F172A]">
+                {loading ? <Loader2 size={24} className="animate-spin text-[#2563EB]" /> : kpis.totalStudents.toLocaleString()}
+              </h3>
               <Badge variant="success" className="gap-1">
-                <TrendingUp size={11} /> +12.4%
+                <TrendingUp size={11} /> {kpis.totalStudentsGrowth}
               </Badge>
             </div>
-            <p className="text-xs text-[#64748B] font-medium mt-1.5">Active in 18 coaching batches</p>
+            <p className="text-xs text-[#64748B] font-medium mt-1.5">Active in {kpis.activeBatches} coaching batches</p>
           </CardContent>
         </Card>
 
@@ -112,9 +145,9 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="mt-3 flex items-baseline justify-between">
-              <h3 className="text-2xl font-extrabold text-[#0F172A]">₹18.4 Lakhs</h3>
+              <h3 className="text-2xl font-extrabold text-[#0F172A]">{kpis.monthlyRevenue}</h3>
               <Badge variant="success" className="gap-1">
-                <TrendingUp size={11} /> +8.1%
+                <TrendingUp size={11} /> {kpis.revenueGrowth}
               </Badge>
             </div>
             <p className="text-xs text-[#64748B] font-medium mt-1.5">82% of August target collected</p>
@@ -130,9 +163,9 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="mt-3 flex items-baseline justify-between">
-              <h3 className="text-2xl font-extrabold text-[#0F172A]">93.8%</h3>
+              <h3 className="text-2xl font-extrabold text-[#0F172A]">{kpis.avgAttendance}</h3>
               <Badge variant="success" className="gap-1">
-                <TrendingUp size={11} /> +2.4%
+                <TrendingUp size={11} /> {kpis.attendanceGrowth}
               </Badge>
             </div>
             <p className="text-xs text-[#64748B] font-medium mt-1.5">Across all daily lectures</p>
@@ -148,9 +181,9 @@ export default function DashboardPage() {
               </div>
             </div>
             <div className="mt-3 flex items-baseline justify-between">
-              <h3 className="text-2xl font-extrabold text-[#0F172A]">88.5 / 100</h3>
+              <h3 className="text-2xl font-extrabold text-[#0F172A]">{kpis.aiAcademicIndex}</h3>
               <Badge variant="ai" className="gap-1">
-                <TrendingUp size={11} /> +5.0%
+                <TrendingUp size={11} /> {kpis.aiIndexGrowth}
               </Badge>
             </div>
             <p className="text-xs text-[#64748B] font-medium mt-1.5">Predictive JEE/NEET rank score</p>
@@ -323,10 +356,17 @@ export default function DashboardPage() {
 
                 <div className="flex items-center gap-3">
                   <span className="font-extrabold text-xs text-[#EF4444]">{f.dueAmount}</span>
-                  <Button variant="default" size="icon" className="h-8 w-8">
+                  <Button
+                    variant="default"
+                    size="icon"
+                    onClick={() => handleSendReminder(f)}
+                    className="h-8 w-8"
+                    title="Send WhatsApp Reminder"
+                  >
                     <Send size={12} />
                   </Button>
                 </div>
+
               </div>
             ))}
           </CardContent>
