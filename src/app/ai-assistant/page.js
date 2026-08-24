@@ -8,7 +8,8 @@ import {
   CheckCircle2, 
   Bot, 
   MessageSquare, 
-  TrendingUp
+  TrendingUp,
+  Loader2 
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,22 +25,34 @@ export default function AiAssistantPage() {
   const [generatedText, setGeneratedText] = useState(
     `Dear Parents of Aarav Sharma,\n\nThis is an automated alert from EduLeap Coaching Institute. Aarav was absent from today's critical JEE Mastermind lecture on "Organic Chemistry Reactions" (10 Aug 2026).\n\nPlease ensure regular attendance for optimal exam preparation. Backup lecture recorded links have been sent to student email.\n\nRegards,\nEduLeap Academic Desk`
   );
+  const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dispatched, setDispatched] = useState(false);
 
-  const handleGenerate = (tool = selectedTool) => {
-    if (tool === "parentMessage") {
-      setGeneratedText(
-        `Dear Parents of ${studentName},\n\nThis is an automated notification from EduLeap Coaching Institute. ${studentName} was absent for today's ${batchName} session focusing on ${absentSubject}.\n\nConsistent attendance is crucial for JEE/NEET rank building. Please contact director's office if you have any questions.\n\nWarm regards,\nEduLeap Director Office`
-      );
-    } else if (tool === "feeReminder") {
-      setGeneratedText(
-        `Respected Parent of ${studentName},\n\nGreetings from EduLeap Coaching Institute. This is a gentle reminder regarding the pending 2nd installment for ${batchName} batch.\n\nKindly complete the fee payment by 15th August to ensure uninterrupted study material access.\n\nPay online at: https://eduleap.edu/pay\n\nThank you,\nEduLeap Accounts Team`
-      );
-    } else if (tool === "performanceInsight") {
-      setGeneratedText(
-        `AI Performance Prediction Analysis for ${studentName} (${batchName}):\n\n- Latest Physics Mock Score: 88/100 (Top 5% in Batch)\n- Organic Chemistry Score: 74/100 (Needs revision on Reaction Mechanisms)\n- Projected All India Rank (AIR): 1,200 - 1,800\n- Recommended Action: Attend Friday doubt clearing session with Prof. H.C. Verma.`
-      );
+  const handleGenerate = async (tool = selectedTool) => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/ai/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tool,
+          studentName,
+          batchName,
+          absentSubject,
+        }),
+      });
+
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data?.draft) {
+          setGeneratedText(json.data.draft);
+        }
+      }
+    } catch (err) {
+      console.error("AI draft generate error:", err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -163,9 +176,23 @@ export default function AiAssistantPage() {
                 </div>
               )}
 
-              <Button variant="ai" onClick={() => handleGenerate(selectedTool)} className="w-full gap-2 mt-2">
-                <Sparkles size={16} />
-                <span>Generate AI Draft</span>
+              <Button
+                variant="ai"
+                disabled={loading}
+                onClick={() => handleGenerate(selectedTool)}
+                className="w-full gap-2 mt-2"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    <span>Analyzing & Drafting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={16} />
+                    <span>Generate AI Draft</span>
+                  </>
+                )}
               </Button>
             </CardContent>
           </Card>

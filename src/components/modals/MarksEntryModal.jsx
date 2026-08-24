@@ -34,17 +34,27 @@ export default function MarksEntryModal({ isOpen, onClose, onSaveMarks }) {
     setSubmitted(true);
     setTimeout(() => {
       if (onSaveMarks) {
+        const studentNamesMap = {
+          "EL-4082": "Aarav Sharma",
+          "EL-4083": "Ananya Roy",
+          "EL-4080": "Rohan Verma",
+          "EL-4078": "Priya Nair",
+          "EL-5520": "Kshitij Gupta",
+        };
         onSaveMarks({
           testName,
           batch,
           studentRoll,
+          studentName: studentNamesMap[studentRoll] || "Enrolled Student",
           physicsMarks,
           chemMarks,
           mathMarks,
           totalScore,
-          percentage,
+          maxMarks,
+          percentage: `${percentage}%`,
         });
       }
+
       setSubmitted(false);
       onClose();
     }, 600);

@@ -1,40 +1,93 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   CreditCard, 
   Search, 
   Filter, 
   Send, 
-  Receipt
+  Receipt,
+  Download,
+  Loader2
 } from "lucide-react";
 import FeeModal from "@/components/modals/FeeModal";
+import ReceiptModal from "@/components/modals/ReceiptModal";
+import { exportToCsv } from "@/lib/export-utils";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 
-const feeLogs = [
-  { id: 1, rollNo: "EL-4082", studentName: "Aarav Sharma", batch: "JEE Mastermind 2026", totalFee: "₹65,000", paidFee: "₹65,000", pendingFee: "₹0", status: "Paid", receiptNo: "RCT-99120" },
-  { id: 2, rollNo: "EL-4083", studentName: "Ananya Roy", batch: "NEET Super 30", totalFee: "₹75,000", paidFee: "₹40,000", pendingFee: "₹35,000", status: "Partial", receiptNo: "RCT-98110" },
-  { id: 3, rollNo: "EL-3990", studentName: "Isha Malhotra", batch: "NEET Super 30", totalFee: "₹75,000", paidFee: "₹25,000", pendingFee: "₹50,000", status: "Overdue", receiptNo: "RCT-92100" },
-  { id: 4, rollNo: "EL-4078", studentName: "Priya Nair", batch: "Class 12 Boards", totalFee: "₹30,000", paidFee: "₹15,000", pendingFee: "₹15,000", status: "Overdue", receiptNo: "RCT-94420" },
-  { id: 5, rollNo: "EL-4080", studentName: "Rohan Verma", batch: "Class 10 Foundation", totalFee: "₹45,000", paidFee: "₹45,000", pendingFee: "₹0", status: "Paid", receiptNo: "RCT-97001" },
-];
-
 export default function FeesPage() {
   const [isFeeModalOpen, setIsFeeModalOpen] = useState(false);
+  const [selectedReceipt, setSelectedReceipt] = useState(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
-
-  const filteredLogs = feeLogs.filter((item) => {
-    const matchesSearch =
-      item.studentName.toLowerCase().includes(search.toLowerCase()) ||
-      item.rollNo.toLowerCase().includes(search.toLowerCase());
-    const matchesStatus = statusFilter === "All" || item.status === statusFilter;
-    return matchesSearch && matchesStatus;
+  const [feeLogs, setFeeLogs] = useState([]);
+  const [stats, setStats] = useState({
+    totalCollected: "₹18,40,000",
+    pendingInstallments: "₹3,20,000",
+    overdueAccounts: "14 Students",
   });
+  const [loading, setLoading] = useState(true);
+
+  const fetchFees = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams();
+      if (search) params.append("search", search);
+      if (statusFilter && statusFilter !== "All") params.append("status", statusFilter);
+
+      const res = await fetch(`/api/fees?${params.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          if (json.data.feeLogs) setFeeLogs(json.data.feeLogs);
+          if (json.data.stats) setStats(json.data.stats);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load fees:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [search, statusFilter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchFees();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [fetchFees]);
+
+  const handleCollectSuccess = () => {
+    fetchFees();
+  };
+
+  const handleExportFeesCSV = () => {
+    exportToCsv(
+      "EduLeap_Fee_Ledger",
+      [
+        { label: "Roll No", key: "rollNo" },
+        { label: "Student Name", key: "studentName" },
+        { label: "Batch", key: "batch" },
+        { label: "Total Course Fee", key: "totalFee" },
+        { label: "Amount Paid", key: "paidFee" },
+        { label: "Pending Dues", key: "pendingFee" },
+        { label: "Payment Status", key: "status" },
+      ],
+      feeLogs
+    );
+  };
+
+  const handleSendFeeAlertWhatsApp = (item) => {
+    const text = encodeURIComponent(
+      `Dear Parent of ${item.studentName} (${item.rollNo}),\n\nThis is a friendly reminder from EduLeap Coaching Academy regarding the pending fee installment of ${item.pendingFee} for ${item.batch}.\n\nPlease remit the balance at your earliest convenience to ensure uninterrupted access to test series and classes.\n\nThank you,\nEduLeap Accounts Desk`
+    );
+    window.open(`https://wa.me/?text=${text}`, "_blank");
+  };
+
 
   return (
     <div className="space-y-6">
@@ -58,7 +111,7 @@ export default function FeesPage() {
         <Card className="border-l-4 border-l-[#10B981]">
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Total Fee Collected (Aug)</span>
-            <h3 className="text-2xl font-extrabold text-[#10B981] mt-2">₹18,40,000</h3>
+            <h3 className="text-2xl font-extrabold text-[#10B981] mt-2">{stats.totalCollected}</h3>
             <p className="text-xs text-[#64748B] mt-1 font-medium">82% of total target achieved</p>
           </CardContent>
         </Card>
@@ -66,7 +119,7 @@ export default function FeesPage() {
         <Card className="border-l-4 border-l-[#F59E0B]">
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Pending Installments</span>
-            <h3 className="text-2xl font-extrabold text-[#F59E0B] mt-2">₹3,20,000</h3>
+            <h3 className="text-2xl font-extrabold text-[#F59E0B] mt-2">{stats.pendingInstallments}</h3>
             <p className="text-xs text-[#64748B] mt-1 font-medium">Due within next 15 days</p>
           </CardContent>
         </Card>
@@ -74,7 +127,7 @@ export default function FeesPage() {
         <Card className="border-l-4 border-l-[#EF4444]">
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Overdue Accounts</span>
-            <h3 className="text-2xl font-extrabold text-[#EF4444] mt-2">14 Students</h3>
+            <h3 className="text-2xl font-extrabold text-[#EF4444] mt-2">{stats.overdueAccounts}</h3>
             <p className="text-xs text-[#64748B] mt-1 font-medium">Requires WhatsApp reminder dispatch</p>
           </CardContent>
         </Card>
@@ -109,77 +162,107 @@ export default function FeesPage() {
                 <option value="Overdue">Overdue</option>
               </select>
             </div>
+
+            <Button variant="outline" size="sm" onClick={handleExportFeesCSV} className="gap-1.5">
+              <Download size={14} />
+              <span>Export CSV</span>
+            </Button>
           </div>
         </CardContent>
       </Card>
 
       {/* Fee Records Table */}
       <Card className="overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Roll No</TableHead>
-              <TableHead>Student & Batch</TableHead>
-              <TableHead>Total Course Fee</TableHead>
-              <TableHead>Amount Paid</TableHead>
-              <TableHead>Pending Dues</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-center">Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredLogs.map((item) => (
-              <TableRow key={item.id}>
-                <TableCell>
-                  <Badge variant="default">{item.rollNo}</Badge>
-                </TableCell>
-
-                <TableCell>
-                  <p className="font-bold text-[#0F172A]">{item.studentName}</p>
-                  <p className="text-[11px] text-[#64748B]">{item.batch}</p>
-                </TableCell>
-
-                <TableCell className="font-bold">{item.totalFee}</TableCell>
-                <TableCell className="font-bold text-[#10B981]">{item.paidFee}</TableCell>
-                <TableCell className="font-bold text-[#EF4444]">{item.pendingFee}</TableCell>
-
-                <TableCell>
-                  <Badge
-                    variant={
-                      item.status === "Paid"
-                        ? "success"
-                        : item.status === "Partial"
-                        ? "warning"
-                        : "destructive"
-                    }
-                  >
-                    {item.status}
-                  </Badge>
-                </TableCell>
-
-                <TableCell className="text-center">
-                  {item.status === "Overdue" ? (
-                    <Button variant="default" size="sm" className="gap-1.5">
-                      <Send size={12} />
-                      <span>Send Alert</span>
-                    </Button>
-                  ) : (
-                    <Button variant="outline" size="sm" className="gap-1.5">
-                      <Receipt size={12} />
-                      <span>Receipt</span>
-                    </Button>
-                  )}
-                </TableCell>
+        {loading && feeLogs.length === 0 ? (
+          <div className="p-12 flex flex-col items-center justify-center space-y-3">
+            <Loader2 size={32} className="animate-spin text-[#10B981]" />
+            <p className="text-xs text-[#64748B] font-semibold">Loading fee ledger records from database...</p>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Roll No</TableHead>
+                <TableHead>Student & Batch</TableHead>
+                <TableHead>Total Course Fee</TableHead>
+                <TableHead>Amount Paid</TableHead>
+                <TableHead>Pending Dues</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-center">Action</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {feeLogs.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>
+                    <Badge variant="default">{item.rollNo}</Badge>
+                  </TableCell>
+
+                  <TableCell>
+                    <p className="font-bold text-[#0F172A]">{item.studentName}</p>
+                    <p className="text-[11px] text-[#64748B]">{item.batch}</p>
+                  </TableCell>
+
+                  <TableCell className="font-bold">{item.totalFee}</TableCell>
+                  <TableCell className="font-bold text-[#10B981]">{item.paidFee}</TableCell>
+                  <TableCell className="font-bold text-[#EF4444]">{item.pendingFee}</TableCell>
+
+                  <TableCell>
+                    <Badge
+                      variant={
+                        item.status === "Paid"
+                          ? "success"
+                          : item.status === "Partial"
+                          ? "warning"
+                          : "destructive"
+                      }
+                    >
+                      {item.status}
+                    </Badge>
+                  </TableCell>
+
+                  <TableCell className="text-center">
+                    {item.status === "Overdue" ? (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        onClick={() => handleSendFeeAlertWhatsApp(item)}
+                        className="gap-1.5"
+                      >
+                        <Send size={12} />
+                        <span>Send Alert</span>
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSelectedReceipt(item)}
+                        className="gap-1.5"
+                      >
+                        <Receipt size={12} />
+                        <span>Receipt</span>
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </Card>
 
       <FeeModal
         isOpen={isFeeModalOpen}
         onClose={() => setIsFeeModalOpen(false)}
+        onCollectSuccess={handleCollectSuccess}
+      />
+
+      <ReceiptModal
+        isOpen={!!selectedReceipt}
+        onClose={() => setSelectedReceipt(null)}
+        feeRecord={selectedReceipt}
       />
     </div>
   );
 }
+

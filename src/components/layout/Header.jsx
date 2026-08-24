@@ -10,15 +10,30 @@ import {
   AlertCircle, 
   UserPlus,
   Sparkles,
-  ChevronDown
+  ChevronDown,
+  LogOut,
+  User
 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 
 export default function Header({ onOpenAdmissionModal, onOpenFeeModal }) {
+  const router = useRouter();
   const [showNotifications, setShowNotifications] = useState(false);
   const [branch] = useState("Main Campus - Sector 62");
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } catch (e) {
+      router.push("/login");
+    }
+  };
 
   const notifications = [
     { id: 1, title: "Fee Reminder Alert", desc: "14 students in NEET Batch A have overdue fees for August.", time: "10 mins ago", type: "warning" },
@@ -117,6 +132,16 @@ export default function Header({ onOpenAdmissionModal, onOpenFeeModal }) {
             </div>
           )}
         </div>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={handleLogout}
+          className="text-[#64748B] hover:text-[#EF4444] hover:bg-red-50"
+          title="Sign out from Admin Console"
+        >
+          <LogOut size={16} />
+        </Button>
       </div>
     </header>
   );

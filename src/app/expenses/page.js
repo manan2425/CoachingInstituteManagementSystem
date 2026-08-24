@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { 
   Receipt, 
   Plus, 
@@ -10,43 +10,99 @@ import {
   TrendingUp, 
   CreditCard, 
   DollarSign, 
-  Building2 
+  Building2,
+  Download,
+  Loader2 
 } from "lucide-react";
 import ExpenseModal from "@/components/modals/ExpenseModal";
+import { exportToCsv } from "@/lib/export-utils";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "@/components/ui/table";
 
-const initialExpenses = [
-  { id: 1, receiptNo: "EXP-98101", title: "Faculty Honorarium - Prof. H.C. Verma", category: "Faculty Payout", amount: "₹65,000", payee: "Prof. H.C. Verma", paymentMethod: "Bank Transfer", date: "05 Aug 2026" },
-  { id: 2, receiptNo: "EXP-98102", title: "Monthly Campus Rent - Sector 62 Main Building", category: "Campus Rent & Utilities", amount: "₹1,20,000", payee: "Noida Sector 62 Complex", paymentMethod: "NEFT", date: "01 Aug 2026" },
-  { id: 3, receiptNo: "EXP-98103", title: "Printing 500 Copies of JEE Advanced Module Books", category: "Printing & DPP Material", amount: "₹38,500", payee: "Express Press Printers", paymentMethod: "UPI GPay", date: "04 Aug 2026" },
-  { id: 4, receiptNo: "EXP-98104", title: "Electricity & High-Speed Optical Fiber Internet", category: "Campus Rent & Utilities", amount: "₹18,200", payee: "NPCL Electric", paymentMethod: "Net Banking", date: "06 Aug 2026" },
-  { id: 5, receiptNo: "EXP-98105", title: "Digital Pamphlets & Facebook/Instagram Local Ads", category: "Marketing & Pamphlets", amount: "₹15,000", payee: "Meta Ads", paymentMethod: "Credit Card", date: "07 Aug 2026" },
-];
-
 export default function ExpensesPage() {
-  const [expenses, setExpenses] = useState(initialExpenses);
+  const [expenses, setExpenses] = useState([]);
+  const [stats, setStats] = useState({
+    grossRevenue: "₹18,40,000",
+    totalExpenses: "₹2,56,700",
+    netSurplus: "₹15,83,300",
+    profitMargin: "86.0%",
+  });
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
+  const [loading, setLoading] = useState(true);
 
-  const handleAddExpense = (newExp) => {
-    setExpenses((prev) => [newExp, ...prev]);
+  const fetchExpenses = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams();
+      if (search) params.append("search", search);
+      if (categoryFilter && categoryFilter !== "All") params.append("category", categoryFilter);
+
+      const res = await fetch(`/api/expenses?${params.toString()}`);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          if (json.data.expenses) setExpenses(json.data.expenses);
+          if (json.data.stats) setStats(json.data.stats);
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load expenses:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, [search, categoryFilter]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchExpenses();
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [fetchExpenses]);
+
+  const handleAddExpense = async (newExp) => {
+    try {
+      const res = await fetch("/api/expenses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newExp.title,
+          category: newExp.category,
+          payee: newExp.payee,
+          amount: Number(newExp.amount.replace(/[^0-9.-]+/g, "")),
+          paymentMethod: newExp.paymentMethod,
+        }),
+      });
+      if (res.ok) {
+        fetchExpenses();
+      }
+    } catch (err) {
+      console.error("Add expense error:", err);
+    }
   };
 
-  const filteredExpenses = expenses.filter((e) => {
-    const matchesSearch =
-      e.title.toLowerCase().includes(search.toLowerCase()) ||
-      e.receiptNo.toLowerCase().includes(search.toLowerCase()) ||
-      e.payee.toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = categoryFilter === "All" || e.category === categoryFilter;
-    return matchesSearch && matchesCategory;
-  });
+  const handleExportExpensesCSV = () => {
+    exportToCsv(
+      "EduLeap_Expense_Ledger",
+      [
+        { label: "Voucher #", key: "receiptNo" },
+        { label: "Particulars", key: "title" },
+        { label: "Date", key: "date" },
+        { label: "Category", key: "category" },
+        { label: "Payee", key: "payee" },
+        { label: "Payment Mode", key: "paymentMethod" },
+        { label: "Amount (₹)", key: "amount" },
+      ],
+      expenses
+    );
+  };
 
   return (
+
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E2E8F0] pb-4">
@@ -69,7 +125,7 @@ export default function ExpensesPage() {
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Gross Fee Revenue (August)</span>
             <div className="mt-2 flex items-baseline justify-between">
-              <h3 className="text-2xl font-extrabold text-[#10B981]">₹18,40,000</h3>
+              <h3 className="text-2xl font-extrabold text-[#10B981]">{stats.grossRevenue}</h3>
               <Badge variant="success" className="gap-1">
                 <TrendingUp size={11} /> +12.4%
               </Badge>
@@ -82,7 +138,7 @@ export default function ExpensesPage() {
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Operational Expenditures</span>
             <div className="mt-2 flex items-baseline justify-between">
-              <h3 className="text-2xl font-extrabold text-[#EF4444]">₹2,56,700</h3>
+              <h3 className="text-2xl font-extrabold text-[#EF4444]">{stats.totalExpenses}</h3>
               <Badge variant="destructive" className="gap-1">
                 <TrendingDown size={11} /> -3.1%
               </Badge>
@@ -95,8 +151,8 @@ export default function ExpensesPage() {
           <CardContent className="p-5">
             <span className="text-xs font-bold text-[#64748B] uppercase tracking-wider">Net Operating Surplus</span>
             <div className="mt-2 flex items-baseline justify-between">
-              <h3 className="text-2xl font-extrabold text-[#2563EB]">₹15,83,300</h3>
-              <Badge variant="default">86.0% Margin</Badge>
+              <h3 className="text-2xl font-extrabold text-[#2563EB]">{stats.netSurplus}</h3>
+              <Badge variant="default">{stats.profitMargin} Margin</Badge>
             </div>
             <p className="text-xs text-[#64748B] mt-1 font-medium">Healthy financial balance</p>
           </CardContent>
@@ -133,50 +189,63 @@ export default function ExpensesPage() {
                 <option value="Marketing & Pamphlets">Marketing & Pamphlets</option>
               </select>
             </div>
+
+            <Button variant="outline" size="sm" onClick={handleExportExpensesCSV} className="gap-1.5">
+              <Download size={14} />
+              <span>Export CSV</span>
+            </Button>
           </div>
+
         </CardContent>
       </Card>
 
       {/* Expense Table */}
       <Card className="overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Voucher #</TableHead>
-              <TableHead>Particulars & Description</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Paid To (Payee)</TableHead>
-              <TableHead>Payment Mode</TableHead>
-              <TableHead className="text-right">Amount (₹)</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {filteredExpenses.map((exp) => (
-              <TableRow key={exp.id}>
-                <TableCell>
-                  <Badge variant="outline">{exp.receiptNo}</Badge>
-                </TableCell>
-
-                <TableCell>
-                  <p className="font-bold text-xs text-[#0F172A]">{exp.title}</p>
-                  <p className="text-[10px] text-[#64748B]">Date: {exp.date}</p>
-                </TableCell>
-
-                <TableCell>
-                  <Badge variant="default">{exp.category}</Badge>
-                </TableCell>
-
-                <TableCell className="text-xs font-semibold text-[#0F172A]">{exp.payee}</TableCell>
-
-                <TableCell className="text-xs text-[#64748B]">{exp.paymentMethod}</TableCell>
-
-                <TableCell className="text-right font-extrabold text-[#EF4444]">
-                  {exp.amount}
-                </TableCell>
+        {loading && expenses.length === 0 ? (
+          <div className="p-12 flex flex-col items-center justify-center space-y-3">
+            <Loader2 size={32} className="animate-spin text-[#EF4444]" />
+            <p className="text-xs text-[#64748B] font-semibold">Loading expenses ledger...</p>
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Voucher #</TableHead>
+                <TableHead>Particulars & Description</TableHead>
+                <TableHead>Category</TableHead>
+                <TableHead>Paid To (Payee)</TableHead>
+                <TableHead>Payment Mode</TableHead>
+                <TableHead className="text-right">Amount (₹)</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {expenses.map((exp) => (
+                <TableRow key={exp.id}>
+                  <TableCell>
+                    <Badge variant="outline">{exp.receiptNo}</Badge>
+                  </TableCell>
+
+                  <TableCell>
+                    <p className="font-bold text-xs text-[#0F172A]">{exp.title}</p>
+                    <p className="text-[10px] text-[#64748B]">Date: {exp.date}</p>
+                  </TableCell>
+
+                  <TableCell>
+                    <Badge variant="default">{exp.category}</Badge>
+                  </TableCell>
+
+                  <TableCell className="text-xs font-semibold text-[#0F172A]">{exp.payee}</TableCell>
+
+                  <TableCell className="text-xs text-[#64748B]">{exp.paymentMethod}</TableCell>
+
+                  <TableCell className="text-right font-extrabold text-[#EF4444]">
+                    {exp.amount}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
       </Card>
 
       <ExpenseModal
